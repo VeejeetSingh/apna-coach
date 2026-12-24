@@ -1,21 +1,28 @@
 # Apna coach
 
-A free study planner for students. It asks for your class, subjects, syllabus and exam dates, then gives you a plan for every day with spaced revision. No login, no server: everything a student enters stays in their own browser.
+A free study planner for college students. It takes your syllabus and exam dates, then gives you a plan for every day with spaced revision. Notes and quizzes come at one tap. No login: your plan, progress and marks stay in your own browser.
 
 Plain HTML, CSS and JavaScript with no build step. Any static host works.
 
 ## Where the topics come from
 
-No class or syllabus is built in. The student brings their own, in one of three ways:
+No course or syllabus is built in. The student brings their own, in one of three ways:
 
-- typing or pasting the chapters and topics
-- copying a request into any AI app they already use, with a photo or PDF of the syllabus, and pasting the answer back
+- uploading a PDF, a Word file, photos or screenshots of the syllabus, which AI turns into a topic list
+- typing or pasting the units and topics
 - opening a link or file from a classmate who has already set it up
 
-Notes and quiz questions for a topic come the same way: from an AI app's answer or from a classmate's file. The student checks a list before it is saved.
+The student checks a list before it is saved.
+
+## AI
+
+Notes and quizzes are written by the website's own AI server. The first student who opens a topic waits about a minute, and everyone after that gets the same notes at once. A second model solves every quiz without seeing the answers and checks the notes line by line. Questions where the two disagree are dropped.
+
+PDF and Word files are opened in the student's own browser, so the file itself is never uploaded, only its text or, for a scan, pictures of up to six pages. The server gets a topic with its subject and course, or that text with the college's name, and a random number that counts the daily limit. It never gets the student's name, marks or progress. It is not part of this repository. When `API` in `index.html` is empty, the website falls back to copying a request into any AI app and pasting the answer.
 
 ## Files
 
 - `index.html`: the whole app
+- `pdf/`: [pdf.js](https://github.com/mozilla/pdf.js) 6.5.438 by Mozilla (Apache License 2.0, see `pdf/LICENSE`), loaded only when a student picks a PDF. Files taken unchanged from `legacy/build/` and `wasm/` of the npm package `pdfjs-dist`
 - `sw.js`: opens the site without internet
 - `manifest.webmanifest`, `icon-*.png`, `share.png`: Home Screen icon and link preview

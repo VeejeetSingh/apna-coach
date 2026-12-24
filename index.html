@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Apna coach</title>
-<meta name="description" content="A free study planner for students. Tell it your class, syllabus and exam dates, and get a plan for every day with revision built in. No login.">
+<meta name="description" content="A free study planner for students. Give it your syllabus and exam dates, and get a plan for every day, with notes and quizzes at one tap. No login.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1116">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Apna coach">
-<meta property="og:description" content="Tell it your class, syllabus and exam dates, and get a plan for every day. Free, no login.">
+<meta property="og:description" content="Give it your syllabus and exam dates, and get a plan for every day, with notes and quizzes at one tap. Free, no login.">
 <meta property="og:url" content="https://veejeetsingh.github.io/apna-coach/">
 <meta property="og:image" content="https://veejeetsingh.github.io/apna-coach/share.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -249,6 +249,16 @@ dialog::backdrop{background:rgba(5,8,12,.55)}
 .opt:disabled{color:var(--ink);cursor:default}
 .qq{font-size:19px;line-height:1.35;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}
 .dots{display:flex;gap:6px;margin-top:4px}.dots i{height:6px;flex:1;border-radius:3px;background:var(--soft)}.dots i.a{background:var(--ink)}.dots i.y{background:var(--ok)}.dots i.w{background:var(--no)}
+.wait{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin:18px 0 12px}
+.wait i{display:block;height:100%;width:35%;border-radius:4px;background:var(--ink);animation:go 1.400s infinite ease-in-out}
+.wait.part i{animation:none;transition:width .4s}
+@keyframes go{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+.pgs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.pg{position:relative;min-height:120px;border:3px solid var(--hair);border-radius:10px;overflow:hidden;background:#fff}
+.pg canvas{display:block;width:100%;height:auto}
+.pg span{position:absolute;left:6px;top:6px;min-width:28px;height:28px;padding:0 6px;border-radius:14px;display:grid;place-items:center;font-size:14px;font-weight:800;background:#0b0d10;color:#fff}
+.pg[aria-pressed=true]{border-color:var(--ok)}.pg[aria-pressed=true] span{background:#00814a}
+.foot{position:sticky;bottom:0;padding:10px 0 4px;background:var(--bg)}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(74px + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:6px 6px 6px 16px;min-height:52px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:500;line-height:1.3;z-index:5}
 #toast span{flex:1;padding:6px 0;overflow-wrap:anywhere}
 #toast button{min-height:44px;padding:0 14px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
@@ -273,6 +283,7 @@ nav a[aria-current]{box-shadow:inset 4px 0 var(--ink)}
 <dialog id="sheet" aria-labelledby="sht"><div class="sh" id="shb"></div></dialog>
 <div id="toast" role="status" hidden><span id="toastt"></span><button id="undo" hidden>Undo</button></div>
 <input type="file" id="file" accept=".txt,.json,text/plain,application/json" hidden>
+<input type="file" id="sylin" accept="application/pdf,image/*,.docx,.txt" multiple hidden>
 
 <script>
 'use strict';{
@@ -298,7 +309,7 @@ const clone=o=>JSON.parse(JSON.stringify(o??{}));
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const num=(v,a,b,d)=>{v=Math.round(+v);return v>=a&&v<=b?v:d};
 const arr=v=>Array.isArray(v)?v:[];
-const norm=s=>String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const norm=s=>String(s).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
 const okId=s=>/^[\w-]{1,60}$/.test(s);
 const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)};
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -311,7 +322,7 @@ const installed=matchMedia('(display-mode: standalone)').matches||navigator.stan
 /* ===== saved data: everything stays in this browser =====
 subjects/<sid> {n name, l letter, k colour, o order, u:[{id,n,t:[{id,t,m}]}]}
 exams/<eid>    {n name, p:[{s sid, d date, u null or [unit ids]}]}
-quiz/<tid>     {q:[{q question, r right, w [3 wrong], y why}]}     notes/<tid> {t made text, my own text}
+quiz/<tid>     {q:[{q question, r right, w [3 wrong], y why}], id on the AI server}     notes/<tid> {t made text, my own text}
 topics, days, marks, me (settings, bad = questions the student hid) */
 const COL=['subjects','exams','topics','days','marks','notes','quiz','me'];
 const S={};let SUBS=[],SUB={},IDX={},SC=null;
@@ -372,7 +383,7 @@ function read(src){
   return out;
 }
 
-/* notes and questions of a topic come from an AI app's answer or from a class file */
+/* notes and questions of a topic come from the website's AI, a pasted answer or a class file */
 const notesOf=id=>S.notes[id]?.t||'';
 const bank=id=>{const bad=arr(S.me.bad?.h);return arr(S.quiz[id]?.q).map(q=>({...q,h:hash(q.q)})).filter(q=>!bad.includes(q.h))};
 const hasQuiz=id=>bank(id).length>=3;
@@ -460,12 +471,13 @@ function dropTime(d,i){let old;put('days',d,x=>{old=(x.s||[]).find(e=>e.i===i);c
 /* remember one saved item and return a function that puts it back */
 function keep(c,id){const o=S[c][id]?clone(S[c][id]):null;return()=>put(c,id,()=>o)}
 let undoFn=null,toastT;
-function toast(t,undo){undoFn=undo||null;$('toastt').textContent=t;$('undo').hidden=!undo;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$('toast').hidden=true},undo?7000:3800)}
+/* an open sheet covers the page, so the message moves into it */
+function toast(t,undo){(sheet.open?sheet:document.body).append($('toast'));undoFn=undo||null;$('toastt').textContent=t;$('undo').hidden=!undo;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$('toast').hidden=true},undo?7000:3800)}
 const editSub=(id,fn)=>put('subjects',id,s=>{fn(s);s.at=now();return s});
-/* questions and notes that came with a topic from an AI app or a class file */
-function keepStudy(id,{notes,q}){
+/* questions and notes that came for a topic. sid is their id on the AI server */
+function keepStudy(id,{notes,q},sid){
   const have=new Set(arr(S.quiz[id]?.q).map(x=>x.q)),add=arr(q).filter(x=>!have.has(x.q));
-  if(add.length)put('quiz',id,x=>({q:[...add,...arr(x.q)].slice(0,40),at:now()}));
+  if(add.length)put('quiz',id,x=>({q:[...add,...arr(x.q)].slice(0,40),at:now(),...(sid||x.id?{id:sid||x.id}:{})}));
   if(notes)put('notes',id,n=>({...n,t:notes,at:now()}));
 }
 /* add a subject, or replace the list of one with the same name. Topics whose names match keep their id, so their progress stays. */
@@ -517,24 +529,25 @@ addEventListener('focusout',()=>setTimeout(()=>{if(stale)soft()},50));
 /* ----- setup: class and subjects, exam dates, time ----- */
 let setKey='',setBack=0;
 const HERO=`<div class="hero"><div class="wrap"><svg viewBox="0 0 390 212" role="img" aria-label="Subject lines running through topic stations and meeting at exam day"><g fill="none" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M-6 34H196L262 92H318" stroke="#ff5a50"/><path d="M-6 76H222L250 101H318" stroke="#ffbf2b"/><path d="M-6 134H222L250 110H318" stroke="#2cc784"/><path d="M-6 178H196L262 119H318" stroke="#5b93ff"/></g><g fill="#0b0d10" stroke-width="4"><g stroke="#ff5a50"><circle cx="34" cy="34" r="8" fill="#ff5a50"/><circle cx="88" cy="34" r="8" fill="#ff5a50"/><circle cx="142" cy="34" r="8"/><circle cx="190" cy="34" r="8"/></g><g stroke="#ffbf2b"><circle cx="58" cy="76" r="8" fill="#ffbf2b"/><circle cx="126" cy="76" r="8"/><circle cx="190" cy="76" r="8"/></g><g stroke="#2cc784"><circle cx="34" cy="134" r="8" fill="#2cc784"/><circle cx="88" cy="134" r="8" fill="#2cc784"/><circle cx="142" cy="134" r="8" fill="#2cc784"/><circle cx="196" cy="134" r="8"/></g><g stroke="#5b93ff"><circle cx="58" cy="178" r="8" fill="#5b93ff"/><circle cx="126" cy="178" r="8"/><circle cx="180" cy="178" r="8"/></g></g><rect x="306" y="76" width="26" height="60" rx="13" fill="#0b0d10" stroke="#fff" stroke-width="6"/><g fill="#fff" font-family="Figtree,sans-serif"><text x="319" y="62" text-anchor="middle" font-size="16" font-weight="800">Exam day</text></g></svg>
-<h1>Your syllabus, turned into a daily plan</h1><p>Tell the coach your class, syllabus and exam dates. It says what to study each day and brings every topic back before you forget it. Free, no login.</p></div></div>`;
+<h1>Your syllabus, turned into a daily plan</h1><p>Give the coach your syllabus and exam dates. It says what to study each day, makes the notes and quizzes, and brings every topic back before you forget it. Free, no login.</p></div></div>`;
 const step=()=>setBack||(!all().length?1:!set().nodate&&SUBS.some(s=>!papers().some(p=>p.s===s.id))?2:3);
 const stepBar=n=>`<div class="steps" role="img" aria-label="Step ${n} of 4">${[1,2,3,4].map(i=>`<i class="${i<=n?'y':''}"></i>`).join('')}</div>`;
 const count=s=>`${many(s.u.length,'unit')}, ${many(s.u.reduce((n,u)=>n+u.t.length,0),'topic')}`;
 const noTopics=()=>SUBS.filter(s=>!s.u.length);
-const AIWAY='Any AI app you already use works, such as Gemini or ChatGPT. It can read a photo or PDF of your syllabus, or look up the official one for your class.';
+const AIWAY='A PDF, photos or screenshots all work. AI makes the topic list from them, and you check it before it is saved.';
 const TIP=iPhone&&!installed?'<div class="tip"><b>On an iPhone, do this first.</b> In Safari tap Share, then Add to Home Screen, and set up your coach from that icon. Safari can delete the data of a website you have not opened for 7 days, and the icon keeps its own data.</div>':'';
 /* nothing is chosen for the student: class, subjects and topics all come from them */
 function rSetup(){
   const n=step(),key=JSON.stringify([n,SUBS.map(s=>s.id+s.at),Object.entries(S.exams).map(([i,e])=>i+e.at),n===3&&[set().daily,set().off]]);
   if(key===setKey&&$('setbody').children.length)return;setKey=key;
-  if(n===1&&!SUBS.length)$('setbody').innerHTML=HERO+`<div class="wrap" style="padding-top:18px">${stepBar(1)}<h2 style="margin-top:0"><label for="scls">Which class or course are you in?</label></h2><input id="scls" style="width:100%" maxlength="80" autocomplete="off" enterkeyhint="next" placeholder="Class 8 ICSE, or B.Com semester 3" value="${esc(set().cls||'')}">
-<h2 style="margin-top:20px"><label for="ssub">Which subjects do you study?</label></h2><input id="ssub" style="width:100%" maxlength="400" autocomplete="off" enterkeyhint="done" placeholder="Maths, Science, English"><p class="mute sm" style="margin-top:6px">Put a comma between subjects. You can add more later.</p>${ERRP}
+  if(n===1&&!SUBS.length)$('setbody').innerHTML=HERO+`<div class="wrap" style="padding-top:18px">${stepBar(1)}<h2 style="margin-top:0"><label for="scol">Which college or university?</label></h2><input id="scol" style="width:100%" maxlength="80" autocomplete="off" enterkeyhint="next" placeholder="Chandigarh University" value="${esc(set().col||'')}">
+<h2 style="margin-top:20px"><label for="scls">Which course and semester?</label></h2><input id="scls" style="width:100%" maxlength="80" autocomplete="off" enterkeyhint="next" placeholder="B.Tech CSE, semester 2" value="${esc(set().cls||'')}">
+<h2 style="margin-top:20px"><label for="ssub">Which subjects do you study?</label></h2><input id="ssub" style="width:100%" maxlength="400" autocomplete="off" enterkeyhint="done" placeholder="Mathematics-II, DSA, Physics"><p class="mute sm" style="margin-top:6px">Put a comma between subjects. You can add more later.</p>${ERRP}
 <div class="stack"><button class="btn main wide" data-a="who">Next</button></div><button class="lnk" data-a="code">I have a class link, file or backup</button>${TIP}</div>`;
-  else if(n===1){const no=noTopics().length;$('setbody').innerHTML=`<div class="wrap">${stepBar(2)}<h1>Add your topics</h1><p class="lead">${set().cls?esc(set().cls)+'. ':''}The plan is built from the chapters and topics of each subject.</p>
-${no?`<div class="stack"><button class="btn main wide" data-a="ask" data-k="syl">Get them with a free AI app</button><p class="mute sm">${AIWAY}</p></div>`:''}
+  else if(n===1){const no=noTopics().length;$('setbody').innerHTML=`<div class="wrap">${stepBar(2)}<h1>Add your topics</h1><p class="lead">${set().cls?esc([set().cls,set().col].filter(Boolean).join(', '))+'. ':''}The plan is built from the units and topics of each subject.</p>
+${no?`<div class="stack"><button class="btn main wide" data-a="syl">Upload my syllabus</button><p class="mute sm">${AIWAY}</p></div>`:''}
 <div style="margin-top:12px">${SUBS.map(s=>`<div class="row ${kls(s.id)}"><span class="bul">${esc(s.l)}</span><span class="g"><b>${esc(s.n)}</b><span class="sm mute">${s.u.length?count(s):'No topics yet'}</span></span><button class="lnk sm" data-a="hand" data-id="${esc(s.id)}" aria-label="${s.u.length?'Edit':'Type'} the topics of ${esc(s.n)}">${s.u.length?'Edit':'Type them'}</button><button class="ic" data-a="delsub" data-id="${esc(s.id)}" aria-label="Remove ${esc(s.n)}">${ico('x')}</button></div>`).join('')}</div>
-<div class="stack"><button class="btn ${no?'':'main'} wide" data-a="next">Next</button></div><p style="display:flex;flex-wrap:wrap;column-gap:22px;margin-top:6px"><button class="lnk" data-a="addsub">Add another subject</button><button class="lnk" data-a="settings">Change class</button></p></div>`}
+<div class="stack"><button class="btn ${no?'':'main'} wide" data-a="next">Next</button></div><p style="display:flex;flex-wrap:wrap;column-gap:22px;margin-top:6px"><button class="lnk" data-a="addsub">Add another subject</button><button class="lnk" data-a="settings">Change course</button></p></div>`}
   else if(n===2){const e=Object.keys(S.exams)[0]||'';$('setbody').innerHTML=`<div class="wrap">${stepBar(3)}<h1>When are your exams?</h1><p class="lead">Give each paper its date. The plan counts back from there. You can add more exams later.</p>${examForm(e)}<div class="stack"><button class="btn main wide" data-a="saveexam" data-id="${esc(e)}">Save dates</button><button class="btn wide" data-a="nodate">${e?'Leave the rest empty for now':'My dates are not out yet'}</button><button class="lnk" data-a="step" data-n="1">Back to subjects</button></div></div>`}
   else{const nd=sched().need;$('setbody').innerHTML=`<div class="wrap">${stepBar(4)}<h1>How much can you study?</h1><p class="lead">${nd?`Finishing every topic with days left to revise needs about <b style="color:var(--ink)">${dur(nd.m)} a day</b>. Pick what you will really do.`:'Pick what you will really do on a normal day. You can change it any day.'}</p>
 <h2>On a normal day</h2>${segDaily()}<h2>Days off</h2>${segOff()}
@@ -576,15 +589,15 @@ const quizLine=t=>{const l=last(t.id);return l?`last quiz ${+l.s} of ${+l.n}`:''
 const itemRow=i=>i.t?`<button class="row ${kls(i.t.s)}" data-a="topic" data-id="${esc(i.t.id)}"><span class="bul">${esc(SUB[i.t.s].l)}</span><span class="g"><b>${esc(i.t.t)}</b><span class="sm mute">${esc(SUB[i.t.s].n)}, ${i.rev?'quick revision, ':i.part?'first ':''}${dur(i.m)}</span></span>${ico('go')}</button>`
   :`<a class="row ${kls(i.s)}" href="#s-${esc(i.s)}"><span class="bul">${esc(SUB[i.s].l)}</span><span class="g"><b>Revise ${esc(SUB[i.s].n)}</b><span class="sm mute">Paper tomorrow, ${dur(i.m)}</span></span>${ico('go')}</a>`;
 function rToday(){
-  const d=today(),up=papers().filter(p=>p.d>=d),v=verdict(),p=up[0],bare=noTopics();
+  const d=today(),up=papers().filter(p=>p.d>=d),v=verdict(),p=up[0],bare=noTopics(),t0=(planNow().find(i=>i.t)?.t||nextTopic())?.id;
   if(p){const g=gap(d,p.d),nm=SUB[p.s].n;$('big').textContent=g===0?nm+' paper is today':g===1?nm+' paper is tomorrow':many(g,'day')+' to '+nm}else $('big').textContent=v[0];
   $('sub').textContent=p&&gap(d,p.d)===0?'Read your short notes, then go. New topics can wait until after.':v[1];
-  drawMap();
+  drawMap();if(t0)peek(t0);
   const list=planNow(),f=list[0]||(nextTopic()?{t:nextTopic(),m:nextTopic().m,ahead:1}:null),t=f?.t,a=t&&`data-id="${esc(t.id)}"`;
   if(t){const w=quizLine(t),nt=notesOf(t.id);
     $('next').innerHTML=`<div class="band ${kls(t.s)}"><div class="wrap"><div class="kick"><span>${f.ahead?'Today is covered. Get ahead:':'Next stop:'} ${esc(SUB[t.s].n)}</span><button data-a="skip" ${a}>Swap</button></div>
 <h2>${esc(t.t)}</h2><p>${f.rev?'Revise':st(t.id)==='learning'?'In progress':'New topic'}, about ${dur(f.rev?f.m:t.m)}${w?', '+w:''}</p>
-${nt?`<button class="btn b1" data-a="notes" ${a}>${ico('list')}Read the notes</button>`:`<button class="btn b1" data-a="ask" data-k="topic" ${a}>${ico('plus')}Get notes and a quiz</button>`}
+${nt?`<button class="btn b1" data-a="notes" ${a}>${ico('list')}Read the notes</button>`:`<button class="btn b1" data-a="make" ${a}>${ico('plus')}Get notes and a quiz</button>`}
 <div class="three"><button class="btn" data-a="quiz" ${a}>Quiz me</button><button class="btn" data-a="timer" ${a}>Start timer</button><button class="btn" data-a="finish" ${a}>Done</button></div>
 <p style="display:flex;flex-wrap:wrap;column-gap:22px"><a class="lnk" style="display:inline-flex;align-items:center" href="${esc(yt(t))}" target="_blank" rel="noopener" data-a="watch" ${a}>Find a video</a><button class="lnk" data-a="topic" ${a}>My notes and more</button></p></div></div>`}
   else if(f)$('next').innerHTML=`<div class="band ${kls(f.s)}"><div class="wrap"><div class="kick"><span>Paper tomorrow</span></div><h2>Revise ${esc(SUB[f.s].n)}</h2><p>Weakest topics first, about ${dur(f.m)}</p><button class="btn b1" data-a="mix" data-id="${esc(f.s)}">Take a mixed quiz</button><a class="btn b1" style="background:none;color:inherit;border-color:currentColor" href="#s-${esc(f.s)}">See all its topics</a></div></div>`;
@@ -629,8 +642,8 @@ function rOne(){
   $('onebody').innerHTML=`<div class="band ${kls(one)}"><div class="wrap"><div class="kick"><a href="#subjects">All subjects</a><button data-a="rensub" data-id="${id}">Rename</button></div><h2>${esc(s.n)}</h2><p>${P.length?P.map(p=>esc(p.n)+' on '+nice(p.d)).join(', '):'No paper date yet. Add it in Plan.'}</p>${qn>=10?`<button class="btn b1" data-a="mix" data-id="${id}">Mixed quiz on ${dq>=10?'finished topics':'the whole subject'}</button>`:''}</div></div>
 <div class="wrap ${kls(one)}">
 ${s.u.map(x=>{const lack=x.t.filter(t=>!hasQuiz(t.id)).length;return`<div class="uh"><h2>${esc(x.n)}</h2><button class="lnk sm" data-a="unit" data-id="${id}" data-u="${esc(x.id)}" aria-label="Edit ${esc(x.n)}">Edit</button></div><div>${x.t.map(t=>{const z=st(t.id),l=last(t.id),b=[z==='done'?'Done '+nice(localDay(S.topics[t.id].doneAt)):z==='learning'?'In progress':l?'Not done':'',l?`quiz ${+l.s} of ${+l.n}`:hasQuiz(t.id)?'quiz ready':''].filter(Boolean).join(', ');return`<button class="stn ${z}" data-a="topic" data-id="${esc(t.id)}"><span class="g">${esc(t.t)}${b?`<br><span class="sm mute">${cap(b)}</span>`:''}</span>${ico('go')}</button>`}).join('')||'<p class="mute sm">No topics here yet.</p>'}</div>
-<p style="display:flex;flex-wrap:wrap;column-gap:22px"><button class="lnk sm" data-a="addtopic" data-id="${id}" data-u="${esc(x.id)}">Add a topic</button>${lack?`<button class="lnk sm" data-a="ask" data-k="unit" data-id="${id}" data-u="${esc(x.id)}">Get notes and quizzes</button>`:''}</p>`}).join('')||`<h2>Topics</h2><p class="mute">Add the topics of this subject and they join your plan.</p>${ways(one)}`}
-${s.u.length?`<div class="stack"><button class="btn wide" data-a="unit" data-id="${id}" data-u="">Add a unit</button><button class="btn wide" data-a="hand" data-id="${id}">Edit the list as text</button><button class="btn wide" data-a="ask" data-k="syl" data-id="${id}">Read a new syllabus</button></div>`:''}
+<p style="display:flex;flex-wrap:wrap;column-gap:22px"><button class="lnk sm" data-a="addtopic" data-id="${id}" data-u="${esc(x.id)}">Add a topic</button>${lack?`<button class="lnk sm" data-a="makeunit" data-id="${id}" data-u="${esc(x.id)}">Get notes and quizzes</button>`:''}</p>`}).join('')||`<h2>Topics</h2><p class="mute">Add the topics of this subject and they join your plan.</p>${ways(one)}`}
+${s.u.length?`<div class="stack"><button class="btn wide" data-a="unit" data-id="${id}" data-u="">Add a unit</button><button class="btn wide" data-a="hand" data-id="${id}">Edit the list as text</button><button class="btn wide" data-a="syl" data-id="${id}">Upload a new syllabus</button></div>`:''}
 <h2>Marks</h2>${tests.map(t=>`<div class="row"><span class="g"><b>${esc(t.n)}</b><span class="sm mute">${+t.g} of ${+t.o}, ${Math.round(t.g/t.o*100)}%</span></span><button class="lnk sm" data-a="delmark" data-id="${id}" data-i="${esc(t.i)}">Remove</button></div>`).join('')||'<p class="mute">Add test marks to see where you stand.</p>'}
 <div class="stack"><button class="btn wide" data-a="addmark" data-id="${id}">Add marks</button></div>
 <h2>Attendance</h2><p class="mute">${a?`${a.p} of ${a.t} classes, ${a.pc.toFixed(1)}%. ${a.need?`Attend the next ${a.need} to reach ${a.g}%.`:a.miss?`You can miss ${a.miss} more and stay at ${a.g}%.`:'Do not miss the next one.'}`:'Tap after each class, or enter the count.'}</p>
@@ -668,28 +681,29 @@ ${ses.length?`<h2>Recent sessions</h2>${ses.map(e=>`<div class="row ${kls(e.s)}"
 /* ===== sheets ===== */
 const sheet=$('sheet');let Q=null;
 function open(html){$('shb').innerHTML=html;if(!sheet.open)sheet.showModal();sheet.scrollTop=0}
-function tidy(){Q=null;if(ASK){ASK=null;LS.set('ask',null)}$('shb').innerHTML=''}
-function shut(){if(sheet.open){sheet.close();tidy()}}
+function tidy(){Q=null;SYL=null;if(ASK){ASK=null;LS.set('ask',null)}$('shb').innerHTML=''}
+function shut(){if(sheet.open){document.body.append($('toast'));sheet.close();tidy()}}
 const headr=(t,sub)=>`<div class="shh"><div class="g">${sub?`<p class="mute sm">${sub}</p>`:''}<h2 id="sht">${t}</h2></div><button class="ic" data-a="shut" aria-label="Close">${ico('x')}</button></div>`;
 const err=t=>{const e=(sheet.open?$('shb'):$('main')).querySelector('#err');if(e)e.textContent=t};
 const ERRP='<p id="err" class="err" role="alert"></p>';
 const field=(id,l,v='',x='')=>`<label for="${id}">${l}</label><input id="${id}" value="${esc(v)}" autocomplete="off" ${x}>`;
 sheet.addEventListener('click',e=>{if(e.target===sheet)shut()});
 /* close arrives late: a sheet opened meanwhile must keep its content */
-sheet.addEventListener('close',()=>{if(!sheet.open)tidy()});
+sheet.addEventListener('close',()=>{if(!sheet.open){document.body.append($('toast'));tidy()}});
 function topicSheet(id){
   const t=IDX[id];if(!t)return;const z=st(id),l=last(id),x=S.topics[id]||{},a=`data-id="${esc(id)}"`,qz=hasQuiz(id),nt=notesOf(id);
   const info=z==='done'?`Done on ${nice(localDay(x.doneAt))}${x.next?`, next revision ${x.next<=today()?'today':nice(x.next)}`:''}`:z==='learning'?'In progress':'Not started';
-  open(headr(esc(t.t),`${esc(SUB[t.s].n)}, ${esc(t.un)}`)+`<p class="mute" style="margin-top:8px">${info}. About ${dur(t.m)}.${l?` Last quiz ${+l.s} of ${+l.n}.`:''}</p>
-<div class="stack"><button class="btn vid wide" data-a="notes" ${a}>${ico('list')}${nt?'Read the notes':S.notes[id]?.my?'My notes':'Notes'}</button><a class="btn vid wide" href="${esc(yt(t))}" target="_blank" rel="noopener" data-a="watch" ${a}>${ico('play')}Find a video on YouTube</a>${qz&&nt?'':`<button class="btn vid wide" data-a="ask" data-k="topic" ${a}>${ico('plus')}Get ${qz?'notes':nt?'a quiz':'notes and a quiz'} with a free AI app</button>`}</div>
+  if(!nt)peek(id).then(ok=>{if(ok&&sheet.open&&$('shb').querySelector(`[data-t="${id}"]`))topicSheet(id)});
+  open(headr(esc(t.t),`${esc(SUB[t.s].n)}, ${esc(t.un)}`)+`<p class="mute" style="margin-top:8px" data-t="${esc(id)}">${info}. About ${dur(t.m)}.${l?` Last quiz ${+l.s} of ${+l.n}.`:''}</p>
+<div class="stack"><button class="btn vid wide" data-a="notes" ${a}>${ico('list')}${nt?'Read the notes':S.notes[id]?.my?'My notes':'Notes'}</button><a class="btn vid wide" href="${esc(yt(t))}" target="_blank" rel="noopener" data-a="watch" ${a}>${ico('play')}Find a video on YouTube</a>${qz&&nt?'':`<button class="btn vid wide" data-a="make" ${nt?'data-then="quiz"':''} ${a}>${ico('plus')}Get ${qz?'notes':nt?'a quiz':'notes and a quiz'}</button>`}</div>
 <div class="two"><button class="btn" data-a="quiz" ${a}>Quiz me</button><button class="btn" data-a="timer" ${a}>Start timer</button></div>
 <div class="stack">${z==='done'?`<button class="btn main wide" data-a="revised" ${a}>I revised it</button><button class="btn wide" data-a="undone" ${a}>Mark as not done</button>`:`<button class="btn main wide" data-a="finish" ${a}>Mark it done</button>`}</div>
 <p style="margin-top:8px;display:flex;gap:20px"><button class="lnk sm" data-a="rename" ${a}>Edit name or time</button><button class="lnk sm" data-a="remove" ${a}>Remove topic</button></p>`);
 }
 function notesSheet(id){
   const t=IDX[id],a=`data-id="${esc(id)}"`;if(!t)return;const n=S.notes[id]||{},x=notesOf(id);
-  open(headr('Notes',esc(t.t))+(x?`<div id="ntx" class="txt"></div><p class="mute sm" style="margin-top:12px">From an AI app or your class file. Check anything that looks off with your book.</p><div class="stack"><button class="btn main wide" data-a="quiz" ${a}>Quiz me on this</button></div>`
-    :`<p class="mute" style="margin-top:8px">There are no notes for this topic yet.</p><div class="stack"><button class="btn wide" data-a="ask" data-k="topic" ${a}>Get them with a free AI app</button></div>`)
+  open(headr('Notes',esc(t.t))+(x?`<div id="ntx" class="txt"></div><p class="mute sm" style="margin-top:12px">Made by AI. Check anything that looks off with your book.</p><div class="stack"><button class="btn main wide" data-a="quiz" ${a}>Quiz me on this</button></div>`
+    :`<p class="mute" style="margin-top:8px">There are no notes for this topic yet.</p><div class="stack"><button class="btn main wide" data-a="make" ${a}>Get notes and a quiz</button></div>`)
    +`<h3 style="margin-top:22px"><label for="mynote">My own notes</label></h3><textarea id="mynote" rows="6" style="width:100%" placeholder="Formulas, mistakes to avoid, anything to see again before the exam">${esc(n.my||'')}</textarea><div class="stack"><button class="btn wide" data-a="savenote" ${a}>Save my notes</button></div>`);
   if(x)$('ntx').append(md(x));
 }
@@ -709,13 +723,15 @@ function examSheet(id){const e=S.exams[id];
   open(headr(e?'Edit exam':'Add an exam or test')+examForm(id)+`<div class="stack"><button class="btn main wide" data-a="saveexam" data-id="${esc(id)}">Save</button></div>${e?`<button class="lnk sm" data-a="delexam" data-id="${esc(id)}">Remove this exam</button>`:''}`)}
 function settingsSheet(){
   const s=set();
-  open(headr('Settings')+`<h3 style="margin-top:14px"><label for="cls2">Class or course</label></h3><div style="display:flex;gap:8px"><input id="cls2" style="flex:1" maxlength="80" value="${esc(s.cls||'')}"><button class="btn" data-a="savecls">Save</button></div>
+  open(headr('Settings')+`<div class="stack"><label for="col2">College or university</label><input id="col2" maxlength="80" autocomplete="off" value="${esc(s.col||'')}"><label for="cls2">Course and semester</label><input id="cls2" maxlength="80" autocomplete="off" value="${esc(s.cls||'')}"><button class="btn wide" data-a="savecls">Save</button></div>
+<h3 style="margin-top:20px">Language of notes</h3>${seg('slang',s.lang||'Mix',LANG3)}
+${API?`<h3 style="margin-top:20px">AI</h3><p class="mute sm">${own()?'Connected to your own OpenRouter account, so new notes and quizzes come from your own daily limit.':"New notes and quizzes come from the website's AI, which all students share."+(OWN?' You can use your own free AI account instead.':'')}</p>${own()?'<div class="stack"><button class="btn wide" data-a="aioff">Disconnect my AI account</button></div>':OWN?'<div class="stack"><button class="btn wide" data-a="aion">Connect my own free AI</button></div>':''}`:''}
 ${ready()?`<h3 style="margin-top:20px">Target marks</h3>${seg('starget',num(s.target,1,100,90),[[60,'60%'],[75,'75%'],[90,'90%'],[95,'95%']])}
 <h3 style="margin-top:20px">Attendance you need</h3>${seg('satt',num(s.att,1,99,75),[[65,'65%'],[75,'75%'],[80,'80%'],[90,'90%']])}`:''}
-<h3 style="margin-top:20px">Keep your data safe</h3><p class="mute sm">Everything you enter stays in this browser on this device. There is no account and nobody else can see it. Clearing the browser deletes it, so save a backup now and then. The same file moves you to a new phone.</p>
+<h3 style="margin-top:20px">Keep your data safe</h3><p class="mute sm">Your plan, progress, marks and own notes stay in this browser on this device. There is no account. Clearing the browser deletes them, so save a backup now and then. The same file moves you to a new phone.</p>${API?'<p class="mute sm" style="margin-top:8px">The AI gets only what it needs: a topic with its subject and course, or the syllabus you upload. The syllabus is not kept. Finished notes and quizzes are kept for the next student of that topic, without your name.</p>':''}
 <div class="stack">${SUBS.length?'<button class="btn wide" data-a="backup">Save a backup file</button>':''}<button class="btn wide" data-a="code">Open a backup or class file</button></div>
 ${installed?'':`<h3 style="margin-top:20px">Use it like an app</h3><p class="mute sm">${iPhone?'In Safari tap Share, then Add to Home Screen. The icon keeps its own data, so save a backup here first and open it there.':'In your browser menu choose Add to Home screen or Install app.'} It also opens without internet.</p>`}
-<h3 style="margin-top:20px">Good to know</h3><p class="mute sm">Topics, notes and questions that come from an AI app can have mistakes, so trust your textbook and your teacher first. Check exam dates on your board's or college's own website.</p>
+<h3 style="margin-top:20px">Good to know</h3><p class="mute sm">AI makes the topics, notes and questions, and it can make mistakes. Trust your textbook and your teacher first, and check exam dates with your college.</p>
 <div class="stack"><button class="btn wide" data-a="sharesite">Share this website</button>${SUBS.length?'<button class="lnk sm" data-a="wipe">Delete everything and start again</button>':''}</div>`);
 }
 function logSheet(){
@@ -727,8 +743,10 @@ function logSheet(){
 function md(src){
   const f=document.createDocumentFragment(),el=(n,p)=>{const e=document.createElement(n);p.append(e);return e};
   const inl=(p,s)=>{const re=/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;let i=0,m;while((m=re.exec(s))){p.append(s.slice(i,m.index));const x=m[0];if(x[0]==='*')el('b',p).textContent=x.slice(2,-2);else el('code',p).textContent=x.slice(1,-1);i=m.index+x.length}p.append(s.slice(i))};
-  let box=null,kind='';
+  let box=null,kind='',code=null;
   for(const raw of String(src).split('\n')){const s=raw.trimEnd();let m;
+    if(/^\s*```/.test(s)){code=code?null:el('code',el('pre',f));box=null;kind='';continue}
+    if(code){code.append(raw+'\n');continue}
     if(!s.trim()){box=null;kind='';continue}
     if((m=s.match(/^#{1,4}\s+(.*)/))){inl(el('h3',f),m[1]);box=null;kind='';continue}
     if((m=s.match(/^\s*[-*•]\s+(.*)/))){if(kind!=='ul'){box=el('ul',f);kind='ul'}inl(el('li',box),m[1]);continue}
@@ -742,7 +760,7 @@ const asked=q=>({q:q.q,why:q.y,h:q.h,t:q.t,o:shuffle([{v:q.r,ok:true},...q.w.map
 const five=id=>{const seen=arr(S.topics[id]?.seen);return shuffle(shuffle(bank(id)).sort((a,b)=>seen.indexOf(a.h)-seen.indexOf(b.h)).slice(0,5)).map(asked)};
 function quiz(id){
   const t=IDX[id],a=`data-id="${esc(id)}"`;if(!t)return;
-  if(!hasQuiz(id)){open(headr('No quiz here yet',esc(t.t))+`<p style="margin-top:10px">This topic has no questions yet. Any free AI app can write them, and they are saved here for next time.</p><div class="stack"><button class="btn main wide" data-a="ask" data-k="topic" ${a}>Get a quiz with a free AI app</button><button class="btn wide" data-a="finish" ${a}>Enter a score myself</button></div>`);return}
+  if(!hasQuiz(id)){open(headr('No quiz here yet',esc(t.t))+`<p style="margin-top:10px">This topic has no questions yet. AI can write them now, and they stay saved for next time.</p><div class="stack"><button class="btn main wide" data-a="make" data-then="quiz" ${a}>Make a quiz</button><button class="btn wide" data-a="finish" ${a}>Enter a score myself</button></div>`);return}
   begin(id);const it=five(id);open('');Q={id,it,i:0,pick:[]};qDraw();
 }
 /* ten questions across a subject, from finished topics when there are enough of them */
@@ -772,15 +790,166 @@ function qDraw(){
   if(p!=null)$('qnext').focus({preventScroll:true});
 }
 
-/* ===== free help from any AI app: copy a request, paste the answer ===== */
+/* ===== the website's own AI: server/worker.js. Without an address everything falls back to copy and paste ===== */
+const LOCAL=location.hostname==='localhost',API=LOCAL?'http://localhost:4875':'https://apna-coach-ai.apna-coach.workers.dev',LOGIN=LOCAL?API+'/fake/auth':'https://openrouter.ai/auth';
+const OWN=false;   /* students' own OpenRouter accounts: built, but hidden until it has been tried with a real account */
+const LANG3=[['Mix','English + Hinglish'],['English','English'],['Hindi','हिन्दी']];
+const own=()=>LS.get('ai')?.k||'';
+const dev=()=>{let d=LS.get('dev');if(!d)LS.set('dev',d=nid()+nid());return d};
+const url64=b=>btoa(Array.from(b,c=>String.fromCharCode(c)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+/* the last line is the answer. Before it come dots that keep the line open, and a c when the quiz is being checked */
+async function call(path,body,head,tell){
+  try{const r=await fetch(API+path,{method:'POST',headers:head||{'content-type':'application/json'},body:head?body:JSON.stringify(body)}),rd=r.body.getReader(),dec=new TextDecoder;let t='';
+    for(;;){const{done,value}=await rd.read();if(done)break;t+=dec.decode(value,{stream:true});if(tell&&/^\.*c/.test(t)){tell();tell=null}}
+    return JSON.parse(t.slice(t.lastIndexOf('\n')+1))}catch{return{why:'net'}}
+}
+const about=t=>({cls:set().cls||'',subject:SUB[t.s].n,unit:t.un,topic:t.t,lang:set().lang||'Mix',dev:dev(),key:own()});
+const gotStudy=(id,r)=>keepStudy(id,{notes:String(r.notes||''),q:arr(r.q).map(goodQ).filter(Boolean)},r.id);
+/* has another student already had this topic made? Then it is here before anyone asks */
+const peeked=new Set;
+async function peek(id){if(!API||peeked.has(id)||notesOf(id)||!IDX[id]||navigator.onLine===false)return false;peeked.add(id);const r=await call('/topic',{...about(IDX[id]),key:'',peek:1});if(!r.notes||!IDX[id]||notesOf(id))return false;gotStudy(id,r);return true}
+const JOB={};   /* topics being made now */
+const W1='Writing the notes and 8 questions.',W2='A second AI is checking every formula and question.';
+const waitBox=(k,t,m,s)=>open(headr(t,esc(s))+`<div data-w="${esc(k)}"><div class="wait"><i></i></div><p id="wmsg" role="status">${esc(m)}</p></div>`);
+const onWait=k=>sheet.open&&!!$('shb').querySelector(`[data-w="${k}"]`);
+async function make(id,then='notes'){
+  const t=IDX[id];if(!t)return;if(!API){askSheet('topic',id);return}
+  const show=()=>{waitBox(id,'Making notes and a quiz',JOB[id].m,t.t);$('shb').insertAdjacentHTML('beforeend','<p class="mute sm" style="margin-top:6px">The first time takes a minute or two. After that it opens at once, for every student. You can close this and it carries on.</p>')};
+  if(JOB[id]){JOB[id].then=then;show();return}
+  JOB[id]={m:W1,then};let up=false;const timer=setTimeout(()=>{up=true;show()},300);
+  const r=await call('/topic',about(t),null,()=>{JOB[id].m=W2;if(onWait(id))$('wmsg').textContent=W2});
+  clearTimeout(timer);const here=!up||onWait(id);then=JOB[id].then;delete JOB[id];if(!IDX[id]){if(here)shut();return}
+  if(r.why||!(r.notes||arr(r.q).length)){if(here)noAI(r.why||'poor','make',id,then);else toast(`Notes for ${t.t} could not be made. Open the topic to try again.`);return}
+  gotStudy(id,r);
+  if(here)then==='quiz'&&hasQuiz(id)?quiz(id):notesSheet(id);
+  const n=r.checked===false&&hasQuiz(id)?' They could not be double-checked, so compare them with your book.':!hasQuiz(id)?' The quiz did not pass the check, so only the notes are here.':'';
+  if(!here||n)toast((here?'':`Ready: ${t.t}.`)+n);
+}
+/* a whole unit, one topic after another */
+let RUN=null;
+function runSheet(){const r=RUN,t=IDX[r.ids[r.n]];waitBox('run','Making notes and quizzes',`${r.n+1} of ${r.ids.length}: ${t?.t||''}`,SUB[r.s]?.u.find(u=>u.id===r.u)?.n||'');const b=$('shb').querySelector('.wait');b.classList.add('part');b.firstChild.style.width=Math.max(4,r.n/r.ids.length*100)+'%';
+  $('shb').insertAdjacentHTML('beforeend',`<p class="mute sm" style="margin-top:6px">Each topic takes a minute or two, or no time if another student has had it made. You can close this and it carries on while the website is open.</p><div class="stack"><button class="btn wide" data-a="runstop" ${r.stop?'disabled':''}>${r.stop?'Stopping after this one':'Stop after this one'}</button></div>`)}
+async function makeUnit(s,u){
+  const ids=all().filter(t=>t.s===s&&t.uid===u&&!hasQuiz(t.id)).map(t=>t.id);if(!ids.length){toast('Every topic here has a quiz already.');return}
+  if(!API){askSheet('unit',s,u);return}if(RUN){runSheet();return}
+  const me=RUN={s,u,ids,n:0,ok:0,stop:false};runSheet();let why='';
+  for(;me.n<ids.length&&!me.stop;me.n++){const id=ids[me.n];if(!IDX[id]||JOB[id])continue;if(onWait('run'))runSheet();
+    const r=await call('/topic',about(IDX[id]));if(r.why&&!['topic','poor'].includes(r.why)){why=r.why;break}if(!r.why&&IDX[id]){gotStudy(id,r);me.ok++}}
+  const here=onWait('run');RUN=null;if(why&&here)noAI(why,'makeunit',s,'',u);else{if(here)shut();toast(me.ok?`Notes and quizzes are ready for ${many(me.ok,'topic')}.`:'No notes could be made. Try again later.')}
+}
+/* ----- a syllabus in, a topic list out ----- */
+let SYL=null;
+const sylNames=id=>(id?[SUB[id]]:noTopics().length?noTopics():SUBS).map(s=>s.n);
+function sylSheet(id=''){
+  if(!API){askSheet('syl',id);return}
+  open(headr('Upload your syllabus',esc(sylNames(id).join(', ')))+`<p class="mute" style="margin-top:8px">${AIWAY}</p><div class="stack"><button class="btn main wide" data-a="sylfile">Choose a PDF or photos</button><label for="sylt" style="margin-top:8px">Or paste the text of the syllabus</label><textarea id="sylt" rows="5"></textarea>${ERRP}<button class="btn wide" data-a="syltext">Make the topic list</button></div>${id?`<button class="lnk" data-a="hand" data-id="${esc(id)}">Type the topics myself</button>`:''}`);
+  SYL={id,names:sylNames(id)};
+}
+/* photos are made smaller first. A long scrolling screenshot is cut into readable pieces */
+async function pieces(f){
+  const u=URL.createObjectURL(f),i=new Image;try{i.src=u;await i.decode();const W=i.naturalWidth,H=i.naturalHeight,h=H>2.2*W?Math.round(1.5*W):H,out=[];
+    for(let y=0;y<H&&out.length<6;y+=h){const hh=Math.min(h+Math.round(h*.06),H-y),k=Math.min(1,1700/Math.max(W,hh)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(W*k));c.height=Math.max(1,Math.round(hh*k));c.getContext('2d').drawImage(i,0,y,W,hh,0,0,c.width,c.height);out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.78)))}
+    return out}finally{URL.revokeObjectURL(u)}
+}
+/* PDF and Word files are read right here, so the file itself never leaves the phone. pdf.js (folder pdf/) loads only when someone picks a PDF */
+let PDFJS=null;
+const near=f=>new URL('pdf/'+f,document.baseURI).href;
+const pdfjs=()=>PDFJS??=import(near('pdf.min.mjs')).then(m=>{m.GlobalWorkerOptions.workerSrc=near('pdf.worker.min.mjs');return m}).catch(e=>{PDFJS=null;throw e});
+const openPdf=async f=>(await pdfjs()).getDocument({data:await f.arrayBuffer(),wasmUrl:near('')}).promise;
+async function pdfText(doc){
+  const out=[];
+  for(let n=1;n<=doc.numPages;n++){const p=await doc.getPage(n),c=await p.getTextContent();let t='',y=null;
+    for(const i of c.items){if(i.str==null)continue;const v=i.transform[5];if(i.str&&y!=null&&Math.abs(v-y)>2&&t&&!t.endsWith('\n'))t+='\n';t+=i.str+(i.hasEOL?'\n':'');if(i.str)y=v}
+    out.push(t.replace(/[ \t\u00a0]+/g,' ').replace(/ ?\n\s*/g,'\n').trim());p.cleanup()}
+  return out;
+}
+/* a scan has no text, and some PDFs hold letters that mean nothing. Both are read as pictures instead */
+const readable=t=>{const l=(t.match(/\p{L}/gu)||[]).length,w=(t.match(/\b(and|of|the|to|in|unit|module|chapter)\b/gi)||[]).length;return l>=250&&l>t.replace(/\s/g,'').length*.55&&(w>l/500||/[\u0900-\u097f]{3}/.test(t))};
+async function drawPage(doc,n,side){const p=await doc.getPage(n),a=p.getViewport({scale:1}),v=p.getViewport({scale:Math.min(4,side/Math.max(a.width,a.height))}),c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);await p.render({canvas:c,viewport:v}).promise;p.cleanup();return c}
+/* a scan with many pages: the student taps the ones to read */
+async function pickPages(doc,me){
+  open(headr('Tap the pages to read')+`<p class="mute" style="margin-top:8px">This PDF is a scan with ${doc.numPages} pages, and AI can look at 6 of them. Choose the ones that list the units of your subjects.</p><div class="pgs" id="pgs"></div><div class="foot"><button class="btn main wide" data-a="pgsgo" id="pgsgo">Read these pages</button></div>`);
+  const chosen=new Promise(r=>{me.pick=r});
+  for(let n=1;n<=Math.min(doc.numPages,150)&&SYL===me&&$('pgs');n++){const b=document.createElement('button');b.className='pg';b.dataset.a='pg';b.dataset.n=n;b.setAttribute('aria-pressed','false');b.setAttribute('aria-label','Page '+n);b.append(await drawPage(doc,n,300));b.insertAdjacentHTML('beforeend',`<span>${n}</span>`);$('pgs')?.append(b)}
+  return chosen;
+}
+/* a Word file is a zip, and its text is in word/document.xml */
+async function wordText(f){
+  const b=new Uint8Array(await f.arrayBuffer()),d=new DataView(b.buffer);let e=b.length-22;while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw 0;
+  let p=d.getUint32(e+16,true);for(let i=d.getUint16(e+10,true);i>0;i--){const l=d.getUint16(p+28,true);
+    if(new TextDecoder().decode(b.subarray(p+46,p+46+l))==='word/document.xml'){const o=d.getUint32(p+42,true),s=o+30+d.getUint16(o+26,true)+d.getUint16(o+28,true),raw=b.subarray(s,s+d.getUint32(p+20,true)),x=new DOMParser().parseFromString(new TextDecoder().decode(d.getUint16(p+10,true)===8?await through(raw,new DecompressionStream('deflate-raw')):raw),'application/xml');
+      return[...x.getElementsByTagName('w:p')].map(q=>[...q.getElementsByTagName('*')].map(t=>t.localName==='t'?t.textContent:t.localName==='tab'?' ':t.localName==='br'?'\n':'').join('').trim()).filter(Boolean).join('\n')}
+    p+=46+l+d.getUint16(p+30,true)+d.getUint16(p+32,true)}
+  throw 0;
+}
+async function sylFiles(list){
+  const me=SYL;if(!me)return;const texts=[],pics=[],fail=m=>{if(SYL===me){sylSheet(me.id);err(m)}},wait=()=>{waitBox('syl','Opening your file','One moment.',me.names.join(', '));SYL=me};wait();
+  for(const f of list){
+    const pdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name);
+    try{
+      if(pdf){
+        const doc=await openPdf(f);let pages=await pdfText(doc);if(SYL!==me)return;
+        if(readable(pages.join('\n'))){
+          /* a very long PDF: only pages that name a wanted subject, and the two after each */
+          if(pages.join('').length>3e5){const w=me.names.flatMap(n=>norm(n).split(' ')).filter(x=>x.length>2).map(x=>x.slice(0,5)),has=pages.map(t=>{t=t.toLowerCase();return w.some(x=>t.includes(x))});pages=pages.filter((t,i)=>has[i]||has[i-1]||has[i-2])}
+          texts.push(pages.join('\n\n'))}
+        else{let n=[...Array(doc.numPages)].map((_,i)=>i+1);if(n.length>6-pics.length){n=await pickPages(doc,me);if(SYL!==me)return;wait()}
+          for(const k of n.slice(0,6-pics.length))pics.push(await new Promise(async r=>(await drawPage(doc,k,1700)).toBlob(r,'image/jpeg',.8)))}
+        doc.loadingTask?.destroy?.()}
+      else if(/\.docx$/i.test(f.name))texts.push(await wordText(f));
+      else if(/\.txt$/i.test(f.name)||f.type==='text/plain')texts.push(await f.text());
+      else pics.push(...await pieces(f))
+    }catch(e){fail(pdf?/password/i.test(e?.name||e?.message||'')?'This PDF has a password. Take screenshots of its pages and choose those.':'This PDF could not be opened. Take screenshots of the pages with your subjects and choose those.':/\.docx?$/i.test(f.name)?'This Word file could not be opened. Save it as a PDF, or take screenshots of it.':'One of the photos does not open here. Take a screenshot of it and choose that.');return}
+    if(SYL!==me)return}
+  const parts=[],text=texts.join('\n\n').trim();if(text.length>=20)parts.push({type:'text/plain',body:text.slice(0,3e5)});
+  /* all photos go in one body, and sizes tells the server where each one ends */
+  if(pics.length){if(pics.length>6)pics.length=6;parts.push({type:'image/jpeg',body:new Blob(pics),sizes:pics.map(p=>p.size)})}
+  if(parts.length)readSyl(me,parts);else fail('There is no text in this file. Try photos or screenshots of the syllabus.');
+}
+async function readSyl(me,parts){
+  const out={subjects:[],exams:[]};let why='';SYL=me;
+  for(let i=0;i<parts.length;i++){
+    waitBox('syl','Reading your syllabus',parts.length>1?`File ${i+1} of ${parts.length}`:'Finding the units and topics.',me.names.join(', '));$('shb').insertAdjacentHTML('beforeend','<p class="mute sm" style="margin-top:6px">Keep this open. It takes up to a minute.</p>');
+    const r=await call('/syllabus',parts[i].body,{'content-type':parts[i].type,'x-about':url64(new TextEncoder().encode(JSON.stringify({cls:set().cls||'',college:set().col||'',subjects:me.names,sizes:parts[i].sizes,dev:dev(),key:own()})))});
+    if(SYL!==me)return;if(r.why){why=r.why;break}
+    const a=answer(String(r.text||''),true);
+    for(const e of a.exams){const o=out.exams.find(x=>norm(x.n)===norm(e.n));if(!o)out.exams.push(e);else o.p.push(...e.p.filter(p=>!o.p.some(x=>norm(x.s)===norm(p.s))))}
+    for(const s of a.subjects){const o=out.subjects.find(x=>norm(x.name)===norm(s.name));if(!o){out.subjects.push(s);continue}for(const u of s.units){const v=o.units.find(x=>norm(x.name)===norm(u.name));if(!v)o.units.push(u);else for(const t of u.topics)if(!v.topics.some(x=>norm(x.t)===norm(t.t)))v.topics.push(t)}}
+  }
+  for(const s of out.subjects)if(s.units.every(u=>/^\d/.test(u.name)))s.units.sort((a,b)=>parseInt(a.name)-parseInt(b.name));
+  if(gotList(out,me.names,me.id)){if(why)toast('One of the files could not be read. Check the list with care.')}else noAI(why||'none','syl',me.id);
+}
+/* what went wrong, and what the student can do about it */
+function noAI(why,a,id='',then='',u=''){
+  const again=`data-a="${a}" data-id="${esc(id)}" data-u="${esc(u)}" data-then="${esc(then)}"`,mine=!!own(),hour=new Date(Date.UTC(2026,0,1)).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),ready=' Topics that another student has had made still open.';
+  const[t,m]={day:["Today's free AI limit is over",`All students share the website's AI. It starts again at ${hour}.${ready}`],you:['That was a lot for one day',`One student can have 10 new topics made in a day. It starts again at ${hour}.${ready}`],own:['Your AI limit for today is over',`Your OpenRouter account and the website's AI are both used up for today.${ready}`],
+    key:['Connect your AI account again','OpenRouter no longer accepts the saved connection.'],policy:['One setting is missing','OpenRouter keeps its free AI off until you allow it. Open your privacy settings there, allow free models, then try again.'],busy:['The AI is busy right now','Try again in a minute.'],net:['The AI could not be reached','Check your internet and try again.'],
+    topic:['The AI did not know this topic','Give it the name your syllabus uses, then try again.'],poor:['That answer was not good enough','It was not saved. Try again.'],none:['Your subjects were not in there','Choose the pages that list the units of your subjects, or type the topics yourself.'],file:['This could not be read','Try a PDF, photos or screenshots of the syllabus.'],big:['This file is too big','Take screenshots of the pages with your subjects and choose those.']}[why]||['Something went wrong','Try again in a minute.'];
+  const over=['day','you','own'].includes(why),retry=!over&&!['key','none','file','big','topic'].includes(why);
+  open(headr(t)+`<p style="margin-top:8px">${esc(m)}</p><div class="stack">${why==='policy'?'<a class="btn main wide" href="https://openrouter.ai/settings/privacy" target="_blank" rel="noopener">Open the setting</a>':''}${OWN&&(why==='key'||(over&&!mine))?`<button class="btn main wide" data-a="aion" data-next="${a}" data-id="${esc(id)}">${why==='key'?'Connect again':'Connect my own free AI'}</button>`:''}${why==='key'?`<button class="btn wide" data-a="aioff" data-next="${a}" data-id="${esc(id)}">Use the website's AI</button>`:''}${why==='topic'?`<button class="btn main wide" data-a="rename" data-id="${esc(id)}">Change the name</button>`:''}${retry?`<button class="btn ${why==='policy'?'':'main'} wide" ${again}>Try again</button>`:''}${a==='syl'&&!over&&!retry&&why!=='key'?`<button class="btn main wide" ${again}>Choose something else</button>`:''}</div>${over||why==='busy'||why==='net'?`<button class="lnk sm" data-a="ask" data-k="${a==='syl'?'syl':a==='makeunit'?'unit':'topic'}" data-id="${esc(id)}" data-u="${esc(u)}">Use another AI app with copy and paste</button>`:''}`);
+}
+/* ----- the student's own free AI account at OpenRouter. The server keeps the key locked; this page never sees it open ----- */
+function connectSheet(next='',id=''){open(headr('Use your own free AI')+`<p style="margin-top:8px">OpenRouter is a free service that lends AI to websites. Log in there once and you come straight back here. New notes and quizzes then come from your own limit, about 15 topics a day.</p><ul class="mute sm" style="padding-left:20px;margin-top:10px"><li>You have to be 18 or older.</li><li>This website never sees your password.</li><li>You can disconnect in Settings whenever you like.</li></ul><div class="stack"><button class="btn main wide" data-a="aigo" data-next="${esc(next)}" data-id="${esc(id)}">Go to OpenRouter</button><button class="btn wide" data-a="shut">Not now</button></div>`)}
+async function goConnect(next,id){
+  const v=url64(crypto.getRandomValues(new Uint8Array(48))),s=nid(),c=url64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))));
+  LS.set('pkce',{v,s,at:Date.now(),hash:location.hash,next,id});location.href=LOGIN+'?'+new URLSearchParams({callback_url:site(),code_challenge:c,code_challenge_method:'S256',state:s,key_label:'Apna coach',limit:'0.01',expiration:'180-days'});
+}
+async function backFrom(q){
+  const p=LS.get('pkce');LS.set('pkce',null);if(!p||p.s!==q.get('state')||Date.now()-p.at>9e5||!q.get('code')){toast('Your AI account was not connected. You can try again in Settings.');return}
+  waitBox('conn','Connecting your AI','One moment.','OpenRouter');const r=await call('/connect',{code:q.get('code'),verifier:p.v}),here=onWait('conn');if(here)shut();
+  if(!r.key){toast('Your AI account was not connected. You can try again in Settings.');return}
+  LS.set('ai',{k:r.key,at:Date.now()});toast('Your own AI is connected.');if(here&&p.next==='make'&&IDX[p.id])make(p.id);else if(here&&p.next==='syl')sylSheet(p.id);
+}
+
+/* ===== the backup for a day when the limit is over: copy a request into any AI app, paste the answer ===== */
 const LANGS={Mix:'Write the notes and the WHY lines in Hinglish (Hindi in Roman letters with the usual English terms). Write questions, options, formulas and definitions in English.',English:'Write everything in simple English.',Hindi:'Write everything in Hindi in Devanagari, with English technical terms in brackets where the exam uses them.'};
 const ONLY='Reply with only the lines below, inside one code block, with nothing before or after it:';
 let ASK=null;
-const who=()=>set().cls?'a student of '+set().cls:'a student';
+const who=()=>[set().cls?'a student of '+set().cls:'a student',set().col].filter(Boolean).join(' at ');
 function askText(){
   if(ASK.k==='syl')return`Make a topic list for a study planner.
 Student: ${who()}. Subjects: ${ASK.names.join('; ')}. Today is ${today()}.
-If I attach a syllabus or datesheet, use only what it says. If I attach nothing, search for the current official syllabus of this class, board or university and use that. Do not guess. For a subject you cannot find, write only this line: NOT FOUND: subject name
+If I attach a syllabus or datesheet, use only what it says. If I attach nothing, search for the current official syllabus of this course and university and use that. Do not guess. For a subject you cannot find, write only this line: NOT FOUND: subject name
 ${ONLY}
 SUBJECT: the subject name exactly as I wrote it
 UNIT: unit or chapter name with its number
@@ -816,7 +985,7 @@ function askSheet(k,id='',uid=''){
   ASK={k,id,uid,ids:k==='topic'?[id]:lack.slice(0,4).map(t=>t.id),names:syl?(id?[SUB[id]]:noTopics().length?noTopics():SUBS).map(s=>s.n):[]};
   const more=lack.length-ASK.ids.length;
   open(headr(syl?'Get the topics':'Get notes and a quiz',esc((syl?ASK.names:ASK.ids.map(i=>IDX[i].t)).join(', ')))+`<p class="mute" style="margin-top:8px">${syl?'A free AI app makes the list, and you check it here before it is saved.':`A free AI app writes them once, and they stay saved here.${more>0?` This does the first ${ASK.ids.length} topics. Come back for the other ${more}.`:''}`}</p>
-${syl?'':`<h3>Language</h3>${seg('slang',set().lang||'Mix',[['Mix','English + Hinglish'],['English','English'],['Hindi','हिन्दी']])}`}
+${syl?'':`<h3>Language</h3>${seg('slang',set().lang||'Mix',LANG3)}`}
 <ol class="how"><li><p>Copy this request.</p><button class="btn main" data-a="askcopy">Copy the request</button>${touch&&navigator.share?'<button class="btn" data-a="asksend">Send it straight to an app</button>':''}<details><summary>See the request</summary><div class="req" id="areq"></div></details></li>
 <li><p>Paste it into any AI app you already use, such as Gemini or ChatGPT.${syl?' If you have your syllabus or datesheet, attach a photo or PDF.':''}</p></li>
 <li><p><label for="ain">Copy the whole answer, come back and paste it.</label></p>${navigator.clipboard?.readText?'<button class="btn" data-a="askpaste">Paste the answer</button>':''}<textarea id="ain" rows="4"></textarea></li></ol>${ERRP}<div class="stack"><button class="btn main wide" data-a="askdone">Save it</button></div>`);
@@ -829,19 +998,27 @@ function answer(x,syl){
   const f=[...x.matchAll(/```[^\n]*\n([\s\S]*?)(?:```|$)/g)].map(m=>m[1]).join('\n');if(/^.{0,6}(SUBJECT|TOPIC|Q)\b/m.test(f))x=f;
   if(syl){const l=x.split('\n').filter(s=>KEY.test(s)||s.includes('|'));if(l.some(s=>!KEY.test(s)))x=l.join('\n')}
   return read(x)}
+/* a topic list from an AI, for the student to check. names: what was asked for. id: only this subject */
+function gotList(r,names,id){
+  const subs=r.subjects.filter(s=>s.name&&s.units.length),ex=ahead(r.exams),is=(a,b)=>norm(a)===norm(b);if(!subs.length)return false;
+  /* an AI may write Mathematics where the student wrote Maths: the student's own name wins */
+  const left=names.filter(n=>!subs.some(s=>is(s.name,n))),odd=subs.filter(s=>!names.some(n=>is(s.name,n)));
+  const call=(s,i)=>{const[n]=left.splice(i,1);for(const e of ex)for(const p of e.p)if(is(p.s,s.name))p.s=n;s.name=n;s.own=1};
+  for(const s of odd){const a=norm(s.name),i=left.findIndex(n=>{const b=norm(n);return b&&(a.includes(b)||b.includes(a)||a.slice(0,4)===b.slice(0,4))});if(i>=0)call(s,i)}
+  /* one left over on each side, such as DSA and Data Structures: they belong together */
+  {const l=odd.filter(s=>!s.own);if(l.length===1&&left.length===1)call(l[0],0)}
+  /* a date for a subject under another name goes to the subject it means, and otherwise it is left out */
+  const like=(a,b)=>{a=norm(a);b=norm(b);return a&&b&&(a.includes(b)||b.includes(a)||a.slice(0,4)===b.slice(0,4))};
+  for(const e of ex)e.p=e.p.map(p=>({...p,s:(subs.find(s=>is(s.name,p.s))||subs.find(s=>like(s.name,p.s)))?.name})).filter((p,i,l)=>p.s&&l.findIndex(q=>q.s===p.s)===i);
+  if(id&&SUB[id]&&subs.length===1)subs[0].sid=id;
+  const miss=names.filter(n=>!subs.some(s=>is(s.name,n)));found={subs,ex:ex.filter(e=>e.p.length)};
+  reviewSheet('Check it before you save',`AI made this list, so compare it with your real syllabus. You can change topics later.${miss.length?` <b style="color:var(--ink)">Nothing came back for ${esc(miss.join(', '))}.</b> Upload the pages for it, or type its topics.`:''}`);return true;
+}
 function askDone(){
   const k=ASK.k,v=$('ain').value;if(v.includes(ONLY)){err('That is the request itself. Copy the answer that the AI app gave you.');return}
   const r=answer(v,k==='syl');
   if(k==='syl'){
-    const id=ASK.id,subs=r.subjects.filter(s=>s.name&&s.units.length),ex=ahead(r.exams),is=(a,b)=>norm(a)===norm(b);
-    if(!subs.length){err(/NOT FOUND/i.test(v)?'The AI app could not find this syllabus. Ask again with a photo or PDF of it attached, or type the topics yourself.':'I could not find topics in that. Copy the whole answer, from the first SUBJECT line to the end.');return}
-    /* an AI app may write Mathematics where the student wrote Maths: the student's own name wins */
-    const left=ASK.names.filter(n=>!subs.some(s=>is(s.name,n))),odd=subs.filter(s=>!ASK.names.some(n=>is(s.name,n)));
-    for(const s of odd){const a=norm(s.name);let i=left.findIndex(n=>{const b=norm(n);return b&&(a.includes(b)||b.includes(a)||a.slice(0,4)===b.slice(0,4))});if(i<0&&left.length===1&&odd.length===1)i=0;if(i<0)continue;
-      const[n]=left.splice(i,1);for(const e of ex)for(const p of e.p)if(is(p.s,s.name))p.s=n;s.name=n}
-    if(id&&subs.length===1)subs[0].sid=id;
-    const miss=ASK.names.filter(n=>!subs.some(s=>norm(s.name)===norm(n)));
-    found={subs,ex};reviewSheet('Check it before you save',`An AI app made this list, so compare it with your real syllabus. You can change topics later.${miss.length?` <b style="color:var(--ink)">Nothing came back for ${esc(miss.join(', '))}.</b> Type those topics yourself.`:''}`);return}
+    if(!gotList(r,ASK.names,ASK.id))err(/NOT FOUND/i.test(v)?'The AI app could not find this syllabus. Ask again with a photo or PDF of it attached, or type the topics yourself.':'I could not find topics in that. Copy the whole answer, from the first SUBJECT line to the end.');return}
   const ts=r.subjects.flatMap(s=>s.units).flatMap(u=>u.topics).filter(t=>t.notes||t.q.length),same=(x,t)=>t.t&&norm(IDX[x].t)===norm(t.t);let nq=0,nn=0,first='';
   /* an answer that names another of the student's topics goes to that topic */
   ts.forEach((t,i)=>{const id=ASK.ids.find(x=>same(x,t))||all().find(x=>same(x.id,t))?.id||(ASK.ids.length===1?ASK.ids[0]:ts.length===ASK.ids.length?ASK.ids[i]:'');if(!id)return;first||=id;nq+=t.q.length;nn+=t.notes?1:0;keepStudy(id,t)});
@@ -851,7 +1028,7 @@ function askDone(){
 /* ===== adding subjects ===== */
 let found=null;
 const ahead=ex=>ex.map(e=>({...e,p:e.p.filter(p=>p.d>=today())})).filter(e=>e.p.length);
-const ways=id=>`<div class="stack"><button class="btn main wide" data-a="ask" data-k="syl" data-id="${esc(id)}">Get them with a free AI app</button><button class="btn wide" data-a="hand" data-id="${esc(id)}">Type or paste them</button><p class="mute sm">${AIWAY}</p></div>`;
+const ways=id=>`<div class="stack"><button class="btn main wide" data-a="syl" data-id="${esc(id)}">Upload my syllabus</button><button class="btn wide" data-a="hand" data-id="${esc(id)}">Type or paste them</button><p class="mute sm">${AIWAY}</p></div>`;
 function addSheet(){open(headr('Add another subject')+`<div class="stack">${field('hn','Subject','','maxlength="80"')}${ERRP}<button class="btn main wide" data-a="newsub">Add it</button></div>`)}
 const asText=s=>s.u.map(u=>`UNIT: ${u.n}\n`+u.t.map(t=>`${t.t} | ${t.m}`).join('\n')).join('\n\n');
 function handSheet(id){const s=SUB[id];if(!s)return;const has=s.u.length;
@@ -871,7 +1048,7 @@ function saveExams(ex,sid){for(const e of ex){
 function keepFound(){
   const f=found,on=[...document.querySelectorAll('[data-rs]')].filter(c=>c.checked).map(c=>f.subs[+c.dataset.rs]);if(!on.length){toast('Tick at least one subject.');return}
   const s0=clone(S.subjects),e0=clone(S.exams),back=ready()?()=>{S.subjects=s0;S.exams=e0;save();index();render()}:null;
-  if(f.cls&&!set().cls)setting({cls:f.cls});
+  if(f.cls&&!set().cls)setting({cls:f.cls,...(f.col?{col:f.col}:{})});
   if(!ready())setBack=1;
   const ids={};for(const s of on)ids[norm(s.name)]=saveSubject(s,s.sid);
   saveExams(f.ex,n=>ids[norm(n)]||(f.subs.some(s=>norm(s.name)===norm(n))?null:SUBS.find(s=>norm(s.n)===norm(n))?.id));
@@ -880,7 +1057,7 @@ function keepFound(){
 
 /* ===== class links, class files and backups ===== */
 /* a link carries only topics and dates so that it stays short. A file (whole) also has the notes and questions */
-const shareData=whole=>({apna:2,cls:set().cls||'',subjects:SUBS.filter(s=>s.u.length).map(s=>({name:s.n,units:s.u.map(u=>({name:u.n,topics:u.t.map(t=>{const n=notesOf(t.id),q=arr(S.quiz[t.id]?.q);return whole&&(n||q.length)?{t:t.t,m:t.m,...(n?{notes:n}:{}),...(q.length?{q}:{})}:t.t+'|'+t.m})}))})),exams:Object.values(S.exams).map(e=>({n:e.n,p:arr(e.p).filter(p=>SUB[p.s]).map(p=>({s:SUB[p.s].n,d:p.d,u:p.u?SUB[p.s].u.filter(u=>p.u.includes(u.id)).map(u=>u.n):null}))}))});
+const shareData=whole=>({apna:2,cls:set().cls||'',col:set().col||'',subjects:SUBS.filter(s=>s.u.length).map(s=>({name:s.n,units:s.u.map(u=>({name:u.n,topics:u.t.map(t=>{const n=notesOf(t.id),q=arr(S.quiz[t.id]?.q);return whole&&(n||q.length)?{t:t.t,m:t.m,...(n?{notes:n}:{}),...(q.length?{q}:{})}:t.t+'|'+t.m})}))})),exams:Object.values(S.exams).map(e=>({n:e.n,p:arr(e.p).filter(p=>SUB[p.s]).map(p=>({s:SUB[p.s].n,d:p.d,u:p.u?SUB[p.s].u.filter(u=>p.u.includes(u.id)).map(u=>u.n):null}))}))});
 const through=async(data,T)=>new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(T)).arrayBuffer());
 async function toLink(o){const s=JSON.stringify(o);let k='z',b;try{b=await through(s,new CompressionStream('deflate'))}catch{k='j';b=new TextEncoder().encode(s)}return site()+'#c='+k+btoa(Array.from(b,c=>String.fromCharCode(c)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 async function fromLink(c){const b=Uint8Array.from(atob(c.slice(1).replace(/-/g,'+').replace(/_/g,'/')),x=>x.charCodeAt(0));return new TextDecoder().decode(c[0]==='z'?await through(b,new DecompressionStream('deflate')):b)}
@@ -911,8 +1088,8 @@ function cleanBackup(b){
   o.days=map(b.days,(d,k)=>isDay(k)?{s:arr(d.s).filter(e=>+e?.m>0).map(e=>({i:okId(e.i)?e.i:rid(),t:str(e.t,60),s:str(e.s,60),m:N(e.m),at:at(e.at)}))}:null);
   o.marks=map(b.marks,m=>({...(+m.att?.t>0?{att:{p:N(m.att.p),t:N(m.att.t)}}:{}),tests:arr(m.tests).filter(t=>+t?.o>0).map(t=>({i:okId(t.i)?t.i:rid(),n:str(t.n,60),g:N(t.g),o:+t.o}))}));
   o.notes=map(b.notes,n=>({...(n.t?{t:str(n.t,20000)}:{}),...(n.my?{my:str(n.my,20000)}:{}),at:at(n.at)}));
-  o.quiz=map(b.quiz,q=>({q:arr(q.q).map(goodQ).filter(Boolean).slice(0,40),at:at(q.at)}));
-  const s=b.settings||{};o.me={bad:{h:arr(b.bad).filter(okId).slice(-300)},settings:{cls:str(s.cls,80),ready:1,born:isDay(s.born)?s.born:today(),daily:num(s.daily,15,900,60),off:arr(s.off).filter(x=>Number.isInteger(x)&&x>=0&&x<=6).slice(0,6),lang:LANGS[s.lang]?s.lang:'Mix',target:num(s.target,1,100,90),att:num(s.att,1,99,75)}};
+  o.quiz=map(b.quiz,q=>({q:arr(q.q).map(goodQ).filter(Boolean).slice(0,40),at:at(q.at),...(okId(q.id)?{id:q.id}:{})}));
+  const s=b.settings||{};o.me={bad:{h:arr(b.bad).filter(okId).slice(-300)},settings:{cls:str(s.cls,80),...(s.col?{col:str(s.col,80)}:{}),ready:1,born:isDay(s.born)?s.born:today(),daily:num(s.daily,15,900,60),off:arr(s.off).filter(x=>Number.isInteger(x)&&x>=0&&x<=6).slice(0,6),lang:LANGS[s.lang]?s.lang:'Mix',target:num(s.target,1,100,90),att:num(s.att,1,99,75)}};
   return Object.keys(o.subjects).length?o:null;
 }
 let restore=null;
@@ -927,8 +1104,8 @@ async function useCode(t){
   const subs=arr(c.subjects).slice(0,20).map(s=>({name:String(s?.name||'').trim().slice(0,80),units:cleanUnits(s?.units)})).filter(s=>s.name&&s.units.length);
   if(!subs.length){codeSheet('It holds no subjects. Ask for a new one.');return}
   const names=new Set(subs.map(s=>norm(s.name)));
-  found={subs,cls:String(c.cls||'').slice(0,80),ex:arr(c.exams).slice(0,10).map(e=>({n:String(e?.n||'Exam').slice(0,60),p:arr(e?.p).filter(p=>isDay(p?.d)&&p.d>=today()&&names.has(norm(p.s))).map(p=>({s:String(p.s),d:p.d,u:Array.isArray(p.u)?p.u.map(String):null}))})).filter(e=>e.p.length)};
-  reviewSheet('Your class setup',`${found.cls?esc(found.cls)+'. ':''}Sent by a classmate. Untick anything you do not study.`);
+  found={subs,cls:String(c.cls||'').slice(0,80),col:String(c.col||'').slice(0,80),ex:arr(c.exams).slice(0,10).map(e=>({n:String(e?.n||'Exam').slice(0,60),p:arr(e?.p).filter(p=>isDay(p?.d)&&p.d>=today()&&names.has(norm(p.s))).map(p=>({s:String(p.s),d:p.d,u:Array.isArray(p.u)?p.u.map(String):null}))})).filter(e=>e.p.length)};
+  reviewSheet('Your class setup',`${found.cls?esc([found.cls,found.col].filter(Boolean).join(', '))+'. ':''}Sent by a classmate. Untick anything you do not study.`);
 }
 function doRestore(){const r=restore;restore=null;for(const c of COL)S[c]=r[c]||{};save();index();shut();setBack=0;setKey='';location.hash='today';route();toast('Your backup is in.')}
 
@@ -938,8 +1115,8 @@ const ACT={
   /* setup */
   step(d){$('toast').hidden=true;setBack=+d.n;setKey='';render();$('main').scrollTop=0},
   who(){const c=$('scls').value.trim(),names=[...new Map($('ssub').value.split(/[,;،、]+/).map(s=>cap(s.trim().slice(0,80))).filter(s=>norm(s)).map(s=>[norm(s),s])).values()].slice(0,15);
-    if(!c){err('Write your class or course first.');$('scls').focus();return}if(!names.length){err('Write at least one subject.');$('ssub').focus();return}
-    setBack=1;setting({cls:c});for(const name of names)if(!SUBS.some(s=>norm(s.n)===norm(name)))saveSubject({name,units:[]});$('main').scrollTop=0},
+    if(!c){err('Write your course and semester first.');$('scls').focus();return}if(!names.length){err('Write at least one subject.');$('ssub').focus();return}
+    setBack=1;setting({cls:c,col:$('scol').value.trim()||undefined});for(const name of names)if(!SUBS.some(s=>norm(s.n)===norm(name)))saveSubject({name,units:[]});$('main').scrollTop=0},
   next(){if(!all().length){toast('Add the topics of at least one subject first.');return}ACT.step({n:0})},
   addsub:addSheet,keepfound:keepFound,hand:d=>handSheet(d.id),
   newsub(){const name=cap($('hn').value.trim());if(!norm(name)){err('Type the subject name.');return}if(SUBS.some(s=>norm(s.n)===norm(name))){err('You already have this subject.');return}
@@ -949,19 +1126,25 @@ const ACT={
   savehand(d){const s=SUB[d.id],r=read($('ht').value),u=r.subjects.flatMap(x=>x.units),named=r.subjects.filter(x=>x.name&&x.units.length);
     if(named.length>1){found={subs:named,ex:ahead(r.exams)};reviewSheet('This list has more than one subject','Untick anything you do not study.');return}if(!u.length){err('Add at least one topic.');return}
     const back=keep('subjects',d.id);if(!ready())setBack=1;saveSubject({name:s.n,units:u},d.id);shut();toast(`${s.n}: ${many(u.reduce((a,x)=>a+x.topics.length,0),'topic')} saved.`,back)},
-  /* help from an AI app */
+  /* the website's AI, and the student's own */
+  make:d=>make(d.id,d.then||'notes'),makeunit:d=>makeUnit(d.id,d.u),runstop(){if(RUN){RUN.stop=true;runSheet()}},
+  pg(d){const b=$('pgs').querySelector(`[data-n="${+d.n}"]`),on=b.getAttribute('aria-pressed')!=='true',n=$('pgs').querySelectorAll('[aria-pressed=true]').length;if(on&&n>=6){toast('AI can look at 6 pages. Tap one of the chosen pages to leave it out.');return}b.setAttribute('aria-pressed',on);const m=n+(on?1:-1);$('pgsgo').textContent=m?`Read ${many(m,'page')}`:'Read these pages'},
+  pgsgo(){const l=[...$('pgs').querySelectorAll('[aria-pressed=true]')].map(b=>+b.dataset.n);if(!l.length){toast('Tap at least one page first.');return}SYL?.pick?.(l)},
+  syl:d=>sylSheet(d.id||''),sylfile(){$('sylin').click()},syltext(){const v=$('sylt').value.trim();if(v.length<20){err('Paste the units and topics of your subjects first.');return}readSyl(SYL,[{type:'text/plain',body:v.slice(0,400000)}])},
+  aion:d=>connectSheet(d.next,d.id),aigo:d=>goConnect(d.next,d.id),aioff(d){LS.set('ai',null);if(d.next==='make')make(d.id);else if(d.next==='syl')sylSheet(d.id);else settingsSheet();toast("Disconnected. The website's AI is used from now on.")},
+  /* the copy and paste backup */
   ask:d=>askSheet(d.k,d.id,d.u),askdone:askDone,
   async asksend(){away();try{await navigator.share({text:askText()})}catch{}},
   async askpaste(){let v='';try{v=await navigator.clipboard.readText()}catch{}const e=$('ain');if(!e)return;if(v.trim()){e.value=v;askDone()}else{e.focus();toast('Press and hold in the box, then choose Paste.')}},
   async askcopy(){away();if(!await copy(askText(),'Request copied. Now paste it in your AI app.')){const e=$('areq');e.closest('details').open=true;getSelection().selectAllChildren(e);toast('Press and hold the text, then choose Copy.')}},
-  slang(d){const v=$('ain')?.value;setting({lang:d.v});askSheet(ASK.k,ASK.id,ASK.uid);$('ain').value=v||''},
+  slang(d){const v=$('ain')?.value;setting({lang:d.v});if(!ASK){settingsSheet();return}askSheet(ASK.k,ASK.id,ASK.uid);$('ain').value=v||''},
   /* codes, files, sharing */
   code:()=>codeSheet(),usecode(){useCode($('cin').value)},pickfile(){$('file').click()},dorestore:doRestore,
   share:shareSheet,
   async sendlink(){const u=$('cout').value;if(navigator.share)try{await navigator.share({title:'Apna coach',text:'Our subjects and exam dates, ready to use:',url:u});return}catch(e){if(e?.name==='AbortError')return}copy(u,'Link copied. Paste it in your class group.')},
   sendclass(){sendFile('apna-class.txt',JSON.stringify(shareData(true)))},
   async copyout(){const e=$('cout');if(!await copy(e.value)){e.focus();e.select();toast('Press and hold the text, then choose Copy.')}},
-  async sharesite(){if(navigator.share)try{await navigator.share({title:'Apna coach',text:'Free study planner. Tell it your class, syllabus and exam dates, and it plans every day for you. No login.',url:site()});return}catch(e){if(e?.name==='AbortError')return}copy(site(),'Link copied.')},
+  async sharesite(){if(navigator.share)try{await navigator.share({title:'Apna coach',text:'Free study planner for college students. Give it your syllabus and exam dates: a plan for every day, notes and quizzes. No login.',url:site()});return}catch(e){if(e?.name==='AbortError')return}copy(site(),'Link copied.')},
   backup(){sendFile(`apna-backup-${today()}.txt`,JSON.stringify({apna:2,backup:1,settings:set(),bad:arr(S.me.bad?.h),...Object.fromEntries(COL.filter(c=>c!=='me').map(c=>[c,S[c]]))}))},
   wipe(){open(headr('Delete everything?')+`<p style="margin-top:8px">This removes your subjects, dates, progress, marks and notes from this device. It cannot be undone, so save a backup first if you might want them.</p><div class="stack"><button class="btn wide" data-a="backup">Save a backup file</button><button class="btn main wide" data-a="dowipe">Delete everything</button></div>`)},
   dowipe(){if(T){T=null;tsave();tick()}for(const c of COL)S[c]={};save();index();setBack=0;setKey='';shut();location.hash='';route()},
@@ -977,7 +1160,7 @@ const ACT={
   saveown(){const m=num($('ot').value,15,900,0);if(!m){err('Enter 15 to 900 minutes.');return}setting({daily:m,today:undefined});shut()},
   soff(d){const v=+d.v,o=arr(set().off),n=o.includes(v)?o.filter(x=>x!==v):[...o,v];if(n.length>6){toast('Keep at least one study day.');return}setting({off:n})},
   starget(d){setting({target:+d.v});settingsSheet()},satt(d){setting({att:+d.v});settingsSheet()},
-  savecls(){setting({cls:$('cls2').value.trim()});toast('Saved.');shut()},
+  savecls(){setting({cls:$('cls2').value.trim(),col:$('col2').value.trim()||undefined});toast('Saved.');shut()},
   morecal(){calN+=30;rCal()},
   mins(d){setting({today:{d:today(),m:+d.m}})},
   skip(d){const q=planNow()[0];if(q?.rev){revised(d.id);toast('Skipped that revision for now.');return}
@@ -992,7 +1175,7 @@ const ACT={
   revised(d){const b=keep('topics',d.id);shut();revised(d.id);toast(`Revised. Next check on ${nice(S.topics[d.id].next)}.`,b)},
   score(d){const s=+$('own1').value,n=+$('own2').value;if(s>n){err('The score cannot be higher than the number of questions.');return}const b=keep('topics',d.id),p=saveQuiz(d.id,s,n);shut();toast(p?`${IDX[d.id].t}: done with ${s} of ${n}.`:`${s} of ${n} saved. Give it another round.`,b)},
   pick(d){if(!Q||Q.pick[Q.i]!=null)return;Q.pick[Q.i]=+d.k;qDraw()},qnext(){if(!Q)return;Q.i++;qDraw()},
-  qbad(){const q=Q.it[Q.i];Q.it.splice(Q.i,1);Q.pick.splice(Q.i,1);const k=Q;put('me','bad',x=>({h:[...arr(x.h),q.h].slice(-300)}));Q=k;if(Q.it.length){qDraw();toast('Left out. You will not see it again.')}else{shut();toast('That was the only question left.')}},
+  qbad(){const q=Q.it[Q.i],sid=S.quiz[Q.id||q.t]?.id;if(API&&sid)call('/bad',{id:sid,h:q.h,dev:dev()});Q.it.splice(Q.i,1);Q.pick.splice(Q.i,1);const k=Q;put('me','bad',x=>({h:[...arr(x.h),q.h].slice(-300)}));Q=k;if(Q.it.length){qDraw();toast('Left out. You will not see it again.')}else{shut();toast('That was the only question left.')}},
   savenote(d){const v=$('mynote').value.trim(),b=keep('notes',d.id);put('notes',d.id,n=>{const x={...n,my:v.slice(0,20000),at:now()};if(!v)delete x.my;return x.t||x.my?x:null});shut();toast('Your notes are saved.',b)},
   rename(d){const t=IDX[d.id];open(headr('Edit topic')+`<div class="stack">${field('nt','Topic name',t.t,'maxlength="120"')}${field('nm','Minutes to study it once',t.m,'type="number" inputmode="numeric" min="10" max="240"')}${ERRP}<button class="btn main wide" data-a="saverename" data-id="${esc(d.id)}">Save</button></div>`)},
   saverename(d){const n=$('nt').value.trim(),m=num($('nm').value,10,240,0);if(!n){err('Type a name first.');return}if(!m){err('Enter 10 to 240 minutes.');return}editSub(IDX[d.id].s,s=>{for(const u of s.u)for(const t of u.t)if(t.id===d.id){t.t=n;t.m=m}});shut()},
@@ -1017,16 +1200,19 @@ const ACT={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(!f)return;if(b.dataset.a!=='watch')e.preventDefault();f(b.dataset)});
 $('undo').addEventListener('click',()=>{const f=undoFn;$('toast').hidden=true;undoFn=null;f?.()});
+$('sylin').addEventListener('change',e=>{const l=[...e.target.files];e.target.value='';if(l.length)sylFiles(l)});
 $('file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)useCode(await f.text())});
-document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing)return;if(e.target.id==='scls'){e.preventDefault();$('ssub').focus()}else if(e.target.id==='ssub')ACT.who();else if(e.target.id==='hn')ACT.newsub()});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing)return;if(e.target.id==='scol'){e.preventDefault();$('scls').focus()}else if(e.target.id==='scls'){e.preventDefault();$('ssub').focus()}else if(e.target.id==='ssub')ACT.who();else if(e.target.id==='hn')ACT.newsub()});
 addEventListener('hashchange',route);
 let shownDay=today();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if(today()!==shownDay){shownDay=today();SC=null;soft()}}});
 
 /* ===== start ===== */
 load();T=LS.get('timer');if(T&&(!T.id||typeof T.acc!=='number'))T=null;tick();
+const login=new URLSearchParams(location.search);if(login.has('state'))history.replaceState(null,'',location.pathname+(LS.get('pkce')?.hash||''));
 route();
 const left=LS.get('ask');if(left&&Date.now()-left.at<6*36e5&&(left.id?IDX[left.id]||SUB[left.id]:SUBS.length))askSheet(left.k,left.id,left.uid);else if(left)LS.set('ask',null);
+if(login.has('state'))backFrom(login);
 if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
