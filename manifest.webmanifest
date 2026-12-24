@@ -1,7 +1,7 @@
 {
   "name": "Apna coach",
   "short_name": "Apna coach",
-  "description": "A free study planner with notes, quizzes and revision.",
+  "description": "A free study planner: your syllabus and exam dates turned into a plan for every day.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
