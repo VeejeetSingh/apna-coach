@@ -6,7 +6,7 @@ Plain HTML, CSS and JavaScript with no build step. Any static host works.
 
 ## Where the topics come from
 
-No course or syllabus is built in. The student brings their own, in one of three ways:
+The student picks one of the ready syllabi, or brings their own. A ready syllabus comes from the AI server and says where its topics are from. There are a few so far, and its notes are made a little every night. The student's own comes in one of three ways:
 
 - uploading a PDF, a Word file, photos or screenshots of the syllabus, which AI turns into a topic list
 - typing or pasting the units and topics
