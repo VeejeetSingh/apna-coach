@@ -134,6 +134,7 @@ label.big{font-weight:800}
 </style>
 <div class="wrap"><h1 id="big"></h1><p id="sub" class="lead"></p>
 <svg id="map" role="group" aria-label="Metro map: one line for each subject in your next exam, one station for each topic"></svg></div>
+<div class="wrap" id="newl"></div>
 <div id="next"></div>
 <div class="wrap">
 <h2>Today's plan</h2>
@@ -486,7 +487,9 @@ function keepStudy(id,{notes,q},sid){
 function saveSubject(x,sid){
   const same=sid?SUB[sid]:SUBS.find(s=>norm(s.n)===norm(x.name)),id=same?.id||nid(),n=same?.n||x.name,oldT={},oldU={},extra=[];
   for(const u of same?.u||[]){(oldU[norm(u.n)]??=[]).push(u.id);for(const t of u.t)(oldT[norm(t.t)]??=[]).push(t.id)}
-  const u=x.units.map(v=>({id:oldU[norm(v.name)]?.shift()||rid(),n:v.name,t:v.topics.map(t=>{const i=oldT[norm(t.t)]?.shift()||nid();if(t.notes||t.q?.length)extra.push([i,t]);return{id:i,t:t.t,m:num(t.m,10,240,60)}})}));
+  /* "Unit 2" with a new name is still Unit 2, so an exam that covers it keeps covering it */
+  const now2=new Set(x.units.map(v=>norm(v.name))),lab=n=>(String(n).match(/^(unit|chapter|module)\s+\w+/i)||[''])[0].toLowerCase(),left=(same?.u||[]).filter(u=>!now2.has(norm(u.n))),again=v=>{const i=left.findIndex(u=>lab(u.n)&&lab(u.n)===lab(v.name));return i<0?'':left.splice(i,1)[0].id};
+  const u=x.units.map(v=>({id:oldU[norm(v.name)]?.shift()||again(v)||rid(),n:v.name,t:v.topics.map(t=>{const i=oldT[norm(t.t)]?.shift()||nid();if(t.notes||t.q?.length)extra.push([i,t]);return{id:i,t:t.t,m:num(t.m,10,240,60)}})}));
   const used=new Set(SUBS.map(s=>s.k)),k=same?.k??[0,1,2,3,4,5,6,7].find(i=>!used.has(i))??SUBS.length%8;
   put('subjects',id,()=>({n,l:(n.match(/[\p{L}\p{N}]/u)||['?'])[0].toUpperCase(),k,o:same?.o??(SUBS.length?Math.max(...SUBS.map(s=>s.o||0))+1:0),u,at:now()}));
   for(const[i,t]of extra)keepStudy(i,t);
@@ -544,15 +547,37 @@ const rdyRow=l=>`<button class="row" data-a="rdy" data-id="${esc(l.id)}"><span c
 const rdyBox=()=>RDY?.length?`<h2 style="margin-top:0">Is your syllabus here?</h2>${RDY.slice(0,4).map(rdyRow).join('')}${RDY.length>4?`<button class="lnk" data-a="rdyall">See all ${RDY.length}</button>`:''}<p class="mute" style="margin:22px 0 20px">If it is not here, answer three questions and upload it.</p>`:'';
 async function rdyLoad(){
   if(RDY||!API)return;RDY=[];const r=await fetch(API+'/ready').then(r=>r.ok?r.json():null).catch(()=>null);if(!r){RDY=null;return}
-  const s=(v,n=80)=>String(v||'').slice(0,n);RDY=arr(r).map(l=>({id:s(l?.id),col:s(l?.col),cls:s(l?.cls),group:s(l?.group),n:num(l?.n,1,5000,0),done:num(l?.done,0,5000,0)})).filter(l=>okId(l.id)&&l.col&&l.n);
+  const s=(v,n=80)=>String(v||'').slice(0,n);RDY=arr(r).map(l=>({id:s(l?.id),col:s(l?.col),cls:s(l?.cls),group:s(l?.group),v:s(l?.v,20),n:num(l?.n,1,5000,0),done:num(l?.done,0,5000,0)})).filter(l=>okId(l.id)&&l.col&&l.n);
   if($('rdy')){if(!/^(scol|scls|ssub)$/.test(document.activeElement?.id))$('rdy').innerHTML=rdyBox()}else if(!ready()&&SUBS.length){setKey='';render()}
+}
+/* ----- a ready list that has changed since the student took it. Nothing changes without their tap ----- */
+let NEWL=null,newlDone=false;
+const topicsOf=us=>us.flatMap(u=>u.topics||u.t).map(t=>norm(t.t));
+async function newlCheck(){
+  if(newlDone||!API||navigator.onLine===false)return;newlDone=true;await rdyLoad();const me=set(),tag=me.rl;if(!arr(RDY).length){newlDone=false;return}
+  const cand=tag?RDY.filter(l=>l.id===tag.id&&l.v!==tag.v):RDY.filter(l=>norm(l.col)===norm(me.col||'')&&norm(l.cls)===norm(me.cls||''));if(!cand.length)return;
+  const got=[];for(const l of cand){const c=await fetch(API+'/ready?id='+l.id).then(r=>r.ok?r.json():null).catch(()=>null),subs=subsOf(c);if(!subs.length){newlDone=false;return}got.push({l,c,subs,hit:subs.filter(s=>SUBS.some(x=>norm(x.n)===norm(s.name))).length})}
+  const g=got.sort((a,b)=>b.hit-a.hit)[0];if(!g.hit)return;
+  const differs=g.subs.some(s=>{const m=SUBS.find(x=>norm(x.n)===norm(s.name));if(!m)return false;const a=new Set(topicsOf(m.u));return topicsOf(s.units).some(t=>!a.has(t))});
+  if(!differs){setting({rl:{id:g.l.id,v:g.l.v}});return}
+  NEWL=g;if(view==='today')render();
+}
+function newlSheet(){
+  if(!NEWL)return;const{l,c,subs}=NEWL,mine=s=>SUBS.find(x=>norm(x.n)===norm(s.name)),fresh=subs.filter(s=>!mine(s)).map(s=>s.name);
+  found={subs:subs.map(s=>({...s,off:!mine(s)})),cls:l.cls,col:l.col,ex:[],rl:{id:l.id,v:l.v},merge:1};
+  reviewSheet('New topic list',`${esc(String(c.from||'').slice(0,300))} Topics you have done, and topics with your own notes, stay with you even if they are not in the new list.${fresh.length?` <b style="color:var(--ink)">Not in your plan yet: ${esc(fresh.join(', '))}. Tick what you study.</b>`:''}`);
+}
+/* what the student has done or written goes along, in a unit of its own */
+function carry(s){
+  const m=SUBS.find(x=>norm(x.n)===norm(s.name));if(!m)return s;const a=new Set(topicsOf(s.units)),l=m.u.flatMap(u=>u.t).filter(t=>!a.has(norm(t.t))&&(st(t.id)==='done'||S.notes[t.id]?.my));
+  return l.length?{...s,units:[...s.units,{name:'From my old list',topics:l.map(t=>({t:t.t,m:t.m}))}]}:s;
 }
 function rdySheet(){open(headr('Ready syllabi')+`<p class="mute" style="margin:8px 0">Pick yours. You check the topics before they are saved.</p>${arr(RDY).map(rdyRow).join('')}`)}
 async function rdyOpen(id){
   const l=arr(RDY).find(x=>x.id===id);if(!l)return;waitBox('rdy',esc(l.col),'Opening the topics.',l.cls);
   const c=await fetch(API+'/ready?id='+id).then(r=>r.ok?r.json():null).catch(()=>null),subs=subsOf(c);if(!onWait('rdy'))return;
   if(!subs.length){shut();toast('The list could not be opened. Check your internet and try again.');return}
-  found={subs,cls:l.cls,col:l.col,ex:[]};reviewSheet(esc(l.col),`${esc(l.cls)}. ${esc(String(c.from||'').slice(0,300))}${c.hint?` <b style="color:var(--ink)">${esc(String(c.hint).slice(0,400))}</b>`:' Untick anything you do not study.'}`);
+  found={subs,cls:l.cls,col:l.col,ex:[],rl:{id:l.id,v:l.v},merge:1};reviewSheet(esc(l.col),`${esc(l.cls)}. ${esc(String(c.from||'').slice(0,300))}${c.hint?` <b style="color:var(--ink)">${esc(String(c.hint).slice(0,400))}</b>`:' Untick anything you do not study.'}`);
 }
 /* nothing is chosen for the student: class, subjects and topics all come from them */
 function rSetup(){
@@ -619,7 +644,8 @@ function rToday(){
   const d=today(),up=papers().filter(p=>p.d>=d),v=verdict(),p=up[0],bare=noTopics(),t0=(planNow().find(i=>i.t)?.t||nextTopic())?.id;
   if(p){const g=gap(d,p.d),nm=SUB[p.s].n;$('big').textContent=g===0?nm+' paper is today':g===1?nm+' paper is tomorrow':many(g,'day')+' to '+nm}else $('big').textContent=v[0];
   $('sub').textContent=p&&gap(d,p.d)===0?'Read your short notes, then go. New topics can wait until after.':v[1];
-  drawMap();if(t0)peek(t0);
+  drawMap();if(t0)peek(t0);newlCheck();
+  $('newl').innerHTML=NEWL?`<div class="tip" style="margin-bottom:8px"><b>There is a new topic list for your course.</b> Your list is older. What you have done stays.<div class="two" style="margin-top:12px"><button class="btn main" data-a="newl">See the new list</button><button class="btn" style="background:var(--bg)" data-a="newlno">Keep mine</button></div></div>`:'';
   /* students from before this question get it once */
   if(!vls().length&&!vlAsked){vlAsked=true;setTimeout(()=>{if(!sheet.open&&ready()&&view==='today')vlSheet()},600)}
   const list=planNow(),f=list[0]||(nextTopic()?{t:nextTopic(),m:nextTopic().m,ahead:1}:null),t=f?.t,a=t&&`data-id="${esc(t.id)}"`;
@@ -1065,9 +1091,9 @@ const asText=s=>s.u.map(u=>`UNIT: ${u.n}\n`+u.t.map(t=>`${t.t} | ${t.m}`).join('
 function handSheet(id){const s=SUB[id];if(!s)return;const has=s.u.length;
   open(headr(has?'Edit the topic list':'Add topics',esc(s.n))+`<p class="mute" style="margin-top:8px">${has?'Topics that keep their name keep their progress. The number after | is the minutes a topic needs.':'Write or paste your chapters and topics, one on each line. Start a unit with a line like "Unit 1: Algebra".'}</p><div class="stack"><textarea id="ht" rows="11" aria-label="Units and topics" placeholder="Unit 1: Algebra&#10;Matrices&#10;Determinants">${esc(has?asText(s):'')}</textarea>${ERRP}<button class="btn main wide" data-a="savehand" data-id="${esc(id)}">Save</button></div>`)}
 function reviewSheet(title,msg){
-  const{subs,ex}=found,over=subs.filter(s=>(s.sid?SUB[s.sid]:SUBS.find(x=>norm(x.n)===norm(s.name)))?.u.length).map(s=>s.name);
+  const{subs,ex}=found,over=subs.filter(s=>!s.off&&(s.sid?SUB[s.sid]:SUBS.find(x=>norm(x.n)===norm(s.name)))?.u.length).map(s=>s.name);
   open(headr(title)+`<p class="mute" style="margin-top:8px">${msg}</p>${over.length?`<p style="margin-top:8px"><b>This replaces your topic list for ${esc(over.join(', '))}.</b> Topics that keep their name keep their progress.</p>`:''}
-${subs.map((s,i)=>`<details class="ppr"${subs.length===1?' open':''}><summary style="font-size:16px;color:var(--ink);text-decoration:none;gap:10px"><input type="checkbox" data-rs="${i}" checked aria-label="Include ${esc(s.name)}"><span style="flex:1"><b>${esc(s.name)}</b><br><span class="sm mute">${count({u:s.units.map(u=>({t:u.topics}))})}${s.units.every(u=>u.topics.every(t=>t.q?.length>=3))?', with quizzes':''}</span></span><span class="sm mute" style="text-decoration:underline">See</span></summary>${s.from?`<p class="sm mute" style="margin-top:4px">${esc(s.from)}</p>`:''}${s.units.map(u=>`<h3>${esc(u.name)}</h3><ul style="padding-left:20px">${u.topics.map(t=>`<li>${esc(t.t)}</li>`).join('')}</ul>`).join('')}</details>`).join('')}
+${subs.map((s,i)=>`<details class="ppr"${subs.length===1?' open':''}><summary style="font-size:16px;color:var(--ink);text-decoration:none;gap:10px"><input type="checkbox" data-rs="${i}" ${s.off?'':'checked'} aria-label="Include ${esc(s.name)}"><span style="flex:1"><b>${esc(s.name)}</b><br><span class="sm mute">${count({u:s.units.map(u=>({t:u.topics}))})}${s.units.every(u=>u.topics.every(t=>t.q?.length>=3))?', with quizzes':''}</span></span><span class="sm mute" style="text-decoration:underline">See</span></summary>${s.from?`<p class="sm mute" style="margin-top:4px">${esc(s.from)}</p>`:''}${s.units.map(u=>`<h3>${esc(u.name)}</h3><ul style="padding-left:20px">${u.topics.map(t=>`<li>${esc(t.t)}</li>`).join('')}</ul>`).join('')}</details>`).join('')}
 ${ex.length?`<h2>Exam dates</h2>${ex.map(e=>`<h3>${esc(e.n)}</h3>${e.p.map(p=>`<div class="fld"><span>${esc(p.s)}</span><b>${full(p.d)}</b></div>`).join('')}`).join('')}`:ready()?'':'<p class="mute" style="margin-top:14px">You add exam dates next.</p>'}
 <div class="stack"><button class="btn main wide" data-a="keepfound">Save</button><button class="btn wide" data-a="shut">Cancel</button></div>`);
 }
@@ -1078,10 +1104,11 @@ function saveExams(ex,sid){for(const e of ex){
   put('exams',old?.[0]||rid(),o=>({n:e.n,p:[...arr(o.p).filter(q=>!p.some(x=>x.s===q.s)),...p],at:now()}))}}
 function keepFound(){
   const f=found,on=[...document.querySelectorAll('[data-rs]')].filter(c=>c.checked).map(c=>f.subs[+c.dataset.rs]);if(!on.length){toast('Tick at least one subject.');return}
-  const s0=clone(S.subjects),e0=clone(S.exams),back=ready()?()=>{S.subjects=s0;S.exams=e0;save();index();render()}:null;
+  const s0=clone(S.subjects),e0=clone(S.exams),m0=clone(S.me),n0=NEWL,back=ready()?()=>{S.subjects=s0;S.exams=e0;S.me=m0;NEWL=n0;save();index();render()}:null;
+  if(f.rl){setting({rl:f.rl});NEWL=null}
   if(f.cls&&!set().cls)setting({cls:f.cls,...(f.col?{col:f.col}:{})});
   if(!ready())setBack=1;
-  const ids={};for(const s of on)ids[norm(s.name)]=saveSubject(s,s.sid);
+  const ids={};for(const s of on)ids[norm(s.name)]=saveSubject(f.merge?carry(s):s,s.sid);
   saveExams(f.ex,n=>ids[norm(n)]||(f.subs.some(s=>norm(s.name)===norm(n))?null:SUBS.find(s=>norm(s.n)===norm(n))?.id));
   found=null;setKey='';shut();render();$('main').scrollTop=0;toast(`${many(on.length,'subject')} saved.`,back);
 }
@@ -1120,7 +1147,7 @@ function cleanBackup(b){
   o.marks=map(b.marks,m=>({...(+m.att?.t>0?{att:{p:N(m.att.p),t:N(m.att.t)}}:{}),tests:arr(m.tests).filter(t=>+t?.o>0).map(t=>({i:okId(t.i)?t.i:rid(),n:str(t.n,60),g:N(t.g),o:+t.o}))}));
   o.notes=map(b.notes,n=>({...(n.t?{t:str(n.t,20000)}:{}),...(n.my?{my:str(n.my,20000)}:{}),at:at(n.at)}));
   o.quiz=map(b.quiz,q=>({q:arr(q.q).map(goodQ).filter(Boolean).slice(0,40),at:at(q.at),...(okId(q.id)?{id:q.id}:{})}));
-  const s=b.settings||{};o.me={bad:{h:arr(b.bad).filter(okId).slice(-300)},settings:{cls:str(s.cls,80),...(s.col?{col:str(s.col,80)}:{}),ready:1,born:isDay(s.born)?s.born:today(),daily:num(s.daily,15,900,60),off:arr(s.off).filter(x=>Number.isInteger(x)&&x>=0&&x<=6).slice(0,6),lang:LANGS[s.lang]?s.lang:'Mix',...(arr(s.vl).length?{vl:VLANG.map(l=>l[0]).filter(k=>s.vl.includes(k))}:{}),target:num(s.target,1,100,90),att:num(s.att,1,99,75)}};
+  const s=b.settings||{};o.me={bad:{h:arr(b.bad).filter(okId).slice(-300)},settings:{cls:str(s.cls,80),...(s.col?{col:str(s.col,80)}:{}),ready:1,born:isDay(s.born)?s.born:today(),daily:num(s.daily,15,900,60),off:arr(s.off).filter(x=>Number.isInteger(x)&&x>=0&&x<=6).slice(0,6),lang:LANGS[s.lang]?s.lang:'Mix',...(okId(s.rl?.id)?{rl:{id:s.rl.id,v:str(s.rl.v,20)}}:{}),...(arr(s.vl).length?{vl:VLANG.map(l=>l[0]).filter(k=>s.vl.includes(k))}:{}),target:num(s.target,1,100,90),att:num(s.att,1,99,75)}};
   return Object.keys(o.subjects).length?o:null;
 }
 let restore=null;
@@ -1150,7 +1177,7 @@ const ACT={
     if(!c){err('Write your course and semester first.');$('scls').focus();return}if(!names.length){err('Write at least one subject.');$('ssub').focus();return}
     setBack=1;setting({cls:c,col:$('scol').value.trim()||undefined});for(const name of names)if(!SUBS.some(s=>norm(s.n)===norm(name)))saveSubject({name,units:[]});$('main').scrollTop=0},
   next(){if(!all().length){toast('Add the topics of at least one subject first.');return}ACT.step({n:0})},
-  addsub:addSheet,keepfound:keepFound,hand:d=>handSheet(d.id),rdy:d=>rdyOpen(d.id),rdyall:rdySheet,
+  addsub:addSheet,keepfound:keepFound,hand:d=>handSheet(d.id),rdy:d=>rdyOpen(d.id),rdyall:rdySheet,newl:newlSheet,newlno(){const g=NEWL;if(!g)return;const o=set().rl;setting({rl:{id:g.l.id,v:g.l.v}});NEWL=null;render();toast('Your list stays as it is.',()=>{NEWL=g;setting({rl:o})})},
   newsub(){const name=cap($('hn').value.trim());if(!norm(name)){err('Type the subject name.');return}if(SUBS.some(s=>norm(s.n)===norm(name))){err('You already have this subject.');return}
     if(!ready())setBack=1;const id=saveSubject({name,units:[]});shut();if(ready())open(headr('Add its topics',esc(name))+ways(id))},
   nodate(){setBack=0;setting({nodate:1});$('main').scrollTop=0},
