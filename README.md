@@ -20,6 +20,10 @@ Notes and quizzes are written by the website's own AI server. The first student 
 
 PDF and Word files are opened in the student's own browser, so the file itself is never uploaded, only its text or, for a scan, pictures of up to six pages. The server gets a topic with its subject and course, or that text with the college's name, and a random number that counts the daily limit. It never gets the student's name, marks or progress. It is not part of this repository. When `API` in `index.html` is empty, the website falls back to copying a request into any AI app and pasting the answer.
 
+## Videos
+
+The student picks one or more languages once. A topic then has a link for each language, which the server turns into a real YouTube video. The link holds the topic, subject, unit and course, and nothing about the student.
+
 ## Files
 
 - `index.html`: the whole app

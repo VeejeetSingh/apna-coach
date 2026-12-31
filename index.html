@@ -67,7 +67,9 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-width:142px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin:10px 0 4px}
 .seg:has(:nth-child(7)){gap:3px}
 .seg button{min-height:44px;border-radius:10px;background:var(--soft);font-weight:600;font-size:15px;line-height:1.2}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button[aria-pressed=true],.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.chips button{min-height:44px;padding:0 16px;border-radius:10px;background:var(--soft);font-weight:600;font-size:15px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -555,7 +557,7 @@ async function rdyOpen(id){
 /* nothing is chosen for the student: class, subjects and topics all come from them */
 function rSetup(){
   if(!ready())rdyLoad();
-  const n=step(),key=JSON.stringify([n,SUBS.map(s=>s.id+s.at),Object.entries(S.exams).map(([i,e])=>i+e.at),n===3&&[set().daily,set().off]]);
+  const n=step(),key=JSON.stringify([n,SUBS.map(s=>s.id+s.at),Object.entries(S.exams).map(([i,e])=>i+e.at),n===3&&[set().daily,set().off,set().vl]]);
   if(key===setKey&&$('setbody').children.length)return;setKey=key;
   if(n===1&&!SUBS.length)$('setbody').innerHTML=HERO+`<div class="wrap" style="padding-top:18px">${stepBar(1)}<div id="rdy">${rdyBox()}</div><h2 style="margin-top:0"><label for="scol">Which college or university?</label></h2><input id="scol" style="width:100%" maxlength="80" autocomplete="off" enterkeyhint="next" placeholder="Chandigarh University" value="${esc(set().col||'')}">
 <h2 style="margin-top:20px"><label for="scls">Which course and semester?</label></h2><input id="scls" style="width:100%" maxlength="80" autocomplete="off" enterkeyhint="next" placeholder="B.Tech CSE, semester 2" value="${esc(set().cls||'')}">
@@ -567,7 +569,7 @@ ${no?`<div class="stack"><button class="btn main wide" data-a="syl">Upload my sy
 <div class="stack"><button class="btn ${no?'':'main'} wide" data-a="next">Next</button></div><p style="display:flex;flex-wrap:wrap;column-gap:22px;margin-top:6px"><button class="lnk" data-a="addsub">Add another subject</button>${RDY?.length?'<button class="lnk" data-a="rdyall">Choose a ready syllabus</button>':''}<button class="lnk" data-a="settings">Change course</button></p></div>`}
   else if(n===2){const e=Object.keys(S.exams)[0]||'';$('setbody').innerHTML=`<div class="wrap">${stepBar(3)}<h1>When are your exams?</h1><p class="lead">Give each paper its date. The plan counts back from there. You can add more exams later.</p>${examForm(e)}<div class="stack"><button class="btn main wide" data-a="saveexam" data-id="${esc(e)}">Save dates</button><button class="btn wide" data-a="nodate">${e?'Leave the rest empty for now':'My dates are not out yet'}</button><button class="lnk" data-a="step" data-n="1">Back to subjects</button></div></div>`}
   else{const nd=sched().need;$('setbody').innerHTML=`<div class="wrap">${stepBar(4)}<h1>How much can you study?</h1><p class="lead">${nd?`Finishing every topic with days left to revise needs about <b style="color:var(--ink)">${dur(nd.m)} a day</b>. Pick what you will really do.`:'Pick what you will really do on a normal day. You can change it any day.'}</p>
-<h2>On a normal day</h2>${segDaily()}<h2>Days off</h2>${segOff()}
+<h2>On a normal day</h2>${segDaily()}<h2>Days off</h2>${segOff()}<h2>Which languages are you comfortable in?</h2><p class="mute sm">Pick one or more. Every topic gets a YouTube video in them.</p>${chips()}
 <div class="stack" style="margin-top:24px"><button class="btn main wide" data-a="go">Start my coach</button><button class="lnk" data-a="step" data-n="1">Change subjects</button></div></div>`}
 }
 const seg=(a,v,o)=>`<div class="seg" role="group">${o.map(([k,l])=>`<button id="${a}-${k}" data-a="${a}" data-v="${k}" aria-pressed="${Array.isArray(v)?v.includes(k):v===k}">${l}</button>`).join('')}</div>`;
@@ -601,7 +603,15 @@ function drawMap(){
   el.innerHTML=o;
 }
 const ro=new ResizeObserver(()=>{if(view==='today')drawMap()});ro.observe($('map'));
-const yt=t=>find([t.t,SUB[t.s].n,set().cls||''].join(' '));
+/* ----- videos: the student says once which languages are comfortable, and the server finds a real video on YouTube ----- */
+const VLANG=[['hi','Hindi','Hindi / Hinglish'],['en','English'],['pa','Punjabi'],['bn','Bengali'],['mr','Marathi'],['gu','Gujarati'],['ta','Tamil'],['te','Telugu'],['kn','Kannada'],['ml','Malayalam']];
+const vls=()=>VLANG.filter(l=>arr(set().vl).includes(l[0]));
+const chips=()=>`<div class="chips" role="group" aria-label="Languages for videos">${VLANG.map(([k,n,l])=>`<button id="vl-${k}" data-a="vl" data-v="${k}" aria-pressed="${arr(set().vl).includes(k)}">${l||n}</button>`).join('')}</div>`;
+const VN={};   /* how often "another" was tapped for a topic and language */
+const vurl=(t,l,more=0)=>API?API+'/watch?'+new URLSearchParams({t:t.t,s:SUB[t.s].n,u:t.un,c:set().cls||'',l:l[0],n:(VN[t.id+l[0]]||0)+more}):find([t.t,SUB[t.s].n,'in',l[1]].join(' '));
+const vsearch=(t,l)=>find([t.t,SUB[t.s].n,...(l?['in',l[1]]:[])].join(' '));
+let vlAsked=false;
+function vlSheet(){vlAsked=true;open(headr('Which languages are you comfortable in?')+`<p class="mute" style="margin-top:8px">Pick one or more. Every topic then gets a YouTube video in them.</p>${chips()}${ERRP}<div class="stack"><button class="btn main wide" data-a="vldone">Save</button></div>`)}
 const quizLine=t=>{const l=last(t.id);return l?`last quiz ${+l.s} of ${+l.n}`:''};
 const itemRow=i=>i.t?`<button class="row ${kls(i.t.s)}" data-a="topic" data-id="${esc(i.t.id)}"><span class="bul">${esc(SUB[i.t.s].l)}</span><span class="g"><b>${esc(i.t.t)}</b><span class="sm mute">${esc(SUB[i.t.s].n)}, ${i.rev?'quick revision, ':i.part?'first ':''}${dur(i.m)}</span></span>${ico('go')}</button>`
   :`<a class="row ${kls(i.s)}" href="#s-${esc(i.s)}"><span class="bul">${esc(SUB[i.s].l)}</span><span class="g"><b>Revise ${esc(SUB[i.s].n)}</b><span class="sm mute">Paper tomorrow, ${dur(i.m)}</span></span>${ico('go')}</a>`;
@@ -610,13 +620,15 @@ function rToday(){
   if(p){const g=gap(d,p.d),nm=SUB[p.s].n;$('big').textContent=g===0?nm+' paper is today':g===1?nm+' paper is tomorrow':many(g,'day')+' to '+nm}else $('big').textContent=v[0];
   $('sub').textContent=p&&gap(d,p.d)===0?'Read your short notes, then go. New topics can wait until after.':v[1];
   drawMap();if(t0)peek(t0);
+  /* students from before this question get it once */
+  if(!vls().length&&!vlAsked){vlAsked=true;setTimeout(()=>{if(!sheet.open&&ready()&&view==='today')vlSheet()},600)}
   const list=planNow(),f=list[0]||(nextTopic()?{t:nextTopic(),m:nextTopic().m,ahead:1}:null),t=f?.t,a=t&&`data-id="${esc(t.id)}"`;
   if(t){const w=quizLine(t),nt=notesOf(t.id);
     $('next').innerHTML=`<div class="band ${kls(t.s)}"><div class="wrap"><div class="kick"><span>${f.ahead?'Today is covered. Get ahead:':'Next stop:'} ${esc(SUB[t.s].n)}</span><button data-a="skip" ${a}>Swap</button></div>
 <h2>${esc(t.t)}</h2><p>${f.rev?'Revise':st(t.id)==='learning'?'In progress':'New topic'}, about ${dur(f.rev?f.m:t.m)}${w?', '+w:''}</p>
 ${nt?`<button class="btn b1" data-a="notes" ${a}>${ico('list')}Read the notes</button>`:`<button class="btn b1" data-a="make" ${a}>${ico('plus')}Get notes and a quiz</button>`}
 <div class="three"><button class="btn" data-a="quiz" ${a}>Quiz me</button><button class="btn" data-a="timer" ${a}>Start timer</button><button class="btn" data-a="finish" ${a}>Done</button></div>
-<p style="display:flex;flex-wrap:wrap;column-gap:22px"><a class="lnk" style="display:inline-flex;align-items:center" href="${esc(yt(t))}" target="_blank" rel="noopener" data-a="watch" ${a}>Find a video</a><button class="lnk" data-a="topic" ${a}>My notes and more</button></p></div></div>`}
+<p style="display:flex;flex-wrap:wrap;column-gap:22px">${vls().slice(0,3).map(l=>`<a class="lnk" style="display:inline-flex;align-items:center" href="${esc(vurl(t,l))}" target="_blank" rel="noopener" data-a="watch" ${a}>Watch in ${l[1]}</a>`).join('')||'<button class="lnk" data-a="vlask">Find a video</button>'}<button class="lnk" data-a="topic" ${a}>My notes and more</button></p></div></div>`}
   else if(f)$('next').innerHTML=`<div class="band ${kls(f.s)}"><div class="wrap"><div class="kick"><span>Paper tomorrow</span></div><h2>Revise ${esc(SUB[f.s].n)}</h2><p>Weakest topics first, about ${dur(f.m)}</p><button class="btn b1" data-a="mix" data-id="${esc(f.s)}">Take a mixed quiz</button><a class="btn b1" style="background:none;color:inherit;border-color:currentColor" href="#s-${esc(f.s)}">See all its topics</a></div></div>`;
   else $('next').innerHTML='';
   const m=set().today?.d===d?set().today.m:minsToday(),opts=[30,60,120,180];if(!opts.includes(m)&&m)opts.splice(opts.findIndex(o=>o>m)<0?4:opts.findIndex(o=>o>m),0,m);
@@ -712,7 +724,8 @@ function topicSheet(id){
   const info=z==='done'?`Done on ${nice(localDay(x.doneAt))}${x.next?`, next revision ${x.next<=today()?'today':nice(x.next)}`:''}`:z==='learning'?'In progress':'Not started';
   if(!nt)peek(id).then(ok=>{if(ok&&sheet.open&&$('shb').querySelector(`[data-t="${id}"]`))topicSheet(id)});
   open(headr(esc(t.t),`${esc(SUB[t.s].n)}, ${esc(t.un)}`)+`<p class="mute" style="margin-top:8px" data-t="${esc(id)}">${info}. About ${dur(t.m)}.${l?` Last quiz ${+l.s} of ${+l.n}.`:''}</p>
-<div class="stack"><button class="btn vid wide" data-a="notes" ${a}>${ico('list')}${nt?'Read the notes':S.notes[id]?.my?'My notes':'Notes'}</button><a class="btn vid wide" href="${esc(yt(t))}" target="_blank" rel="noopener" data-a="watch" ${a}>${ico('play')}Find a video on YouTube</a>${qz&&nt?'':`<button class="btn vid wide" data-a="make" ${nt?'data-then="quiz"':''} ${a}>${ico('plus')}Get ${qz?'notes':nt?'a quiz':'notes and a quiz'}</button>`}</div>
+<div class="stack"><button class="btn vid wide" data-a="notes" ${a}>${ico('list')}${nt?'Read the notes':S.notes[id]?.my?'My notes':'Notes'}</button>${vls().map(l=>`<a class="btn vid wide" href="${esc(vurl(t,l))}" target="_blank" rel="noopener" data-a="watch" ${a}>${ico('play')}Watch in ${l[1]}</a>`).join('')||`<button class="btn vid wide" data-a="vlask">${ico('play')}Find a video on YouTube</button>`}${qz&&nt?'':`<button class="btn vid wide" data-a="make" ${nt?'data-then="quiz"':''} ${a}>${ico('plus')}Get ${qz?'notes':nt?'a quiz':'notes and a quiz'}</button>`}</div>
+${vls().length?`<p style="display:flex;flex-wrap:wrap;column-gap:20px">${API?vls().map(l=>`<a class="lnk sm" style="display:inline-flex;align-items:center" href="${esc(vurl(t,l,1))}" target="_blank" rel="noopener" data-a="another" data-l="${l[0]}" ${a}>Another ${vls().length>1?l[1]+' ':''}video</a>`).join(''):''}<a class="lnk sm" style="display:inline-flex;align-items:center" href="${esc(vsearch(t,vls()[0]))}" target="_blank" rel="noopener" data-a="watch" ${a}>Search on YouTube</a></p>`:''}
 <div class="two"><button class="btn" data-a="quiz" ${a}>Quiz me</button><button class="btn" data-a="timer" ${a}>Start timer</button></div>
 <div class="stack">${z==='done'?`<button class="btn main wide" data-a="revised" ${a}>I revised it</button><button class="btn wide" data-a="undone" ${a}>Mark as not done</button>`:`<button class="btn main wide" data-a="finish" ${a}>Mark it done</button>`}</div>
 <p style="margin-top:8px;display:flex;gap:20px"><button class="lnk sm" data-a="rename" ${a}>Edit name or time</button><button class="lnk sm" data-a="remove" ${a}>Remove topic</button></p>`);
@@ -742,6 +755,7 @@ function settingsSheet(){
   const s=set();
   open(headr('Settings')+`<div class="stack"><label for="col2">College or university</label><input id="col2" maxlength="80" autocomplete="off" value="${esc(s.col||'')}"><label for="cls2">Course and semester</label><input id="cls2" maxlength="80" autocomplete="off" value="${esc(s.cls||'')}"><button class="btn wide" data-a="savecls">Save</button></div>
 <h3 style="margin-top:20px">Language of notes</h3>${seg('slang',s.lang||'Mix',LANG3)}
+<h3 style="margin-top:20px">Languages for videos</h3>${chips()}
 ${API?`<h3 style="margin-top:20px">AI</h3><p class="mute sm">${own()?'Connected to your own OpenRouter account, so new notes and quizzes come from your own daily limit.':"New notes and quizzes come from the website's AI, which all students share."+(OWN?' You can use your own free AI account instead.':'')}</p>${own()?'<div class="stack"><button class="btn wide" data-a="aioff">Disconnect my AI account</button></div>':OWN?'<div class="stack"><button class="btn wide" data-a="aion">Connect my own free AI</button></div>':''}`:''}
 ${ready()?`<h3 style="margin-top:20px">Target marks</h3>${seg('starget',num(s.target,1,100,90),[[60,'60%'],[75,'75%'],[90,'90%'],[95,'95%']])}
 <h3 style="margin-top:20px">Attendance you need</h3>${seg('satt',num(s.att,1,99,75),[[65,'65%'],[75,'75%'],[80,'80%'],[90,'90%']])}`:''}
@@ -1106,7 +1120,7 @@ function cleanBackup(b){
   o.marks=map(b.marks,m=>({...(+m.att?.t>0?{att:{p:N(m.att.p),t:N(m.att.t)}}:{}),tests:arr(m.tests).filter(t=>+t?.o>0).map(t=>({i:okId(t.i)?t.i:rid(),n:str(t.n,60),g:N(t.g),o:+t.o}))}));
   o.notes=map(b.notes,n=>({...(n.t?{t:str(n.t,20000)}:{}),...(n.my?{my:str(n.my,20000)}:{}),at:at(n.at)}));
   o.quiz=map(b.quiz,q=>({q:arr(q.q).map(goodQ).filter(Boolean).slice(0,40),at:at(q.at),...(okId(q.id)?{id:q.id}:{})}));
-  const s=b.settings||{};o.me={bad:{h:arr(b.bad).filter(okId).slice(-300)},settings:{cls:str(s.cls,80),...(s.col?{col:str(s.col,80)}:{}),ready:1,born:isDay(s.born)?s.born:today(),daily:num(s.daily,15,900,60),off:arr(s.off).filter(x=>Number.isInteger(x)&&x>=0&&x<=6).slice(0,6),lang:LANGS[s.lang]?s.lang:'Mix',target:num(s.target,1,100,90),att:num(s.att,1,99,75)}};
+  const s=b.settings||{};o.me={bad:{h:arr(b.bad).filter(okId).slice(-300)},settings:{cls:str(s.cls,80),...(s.col?{col:str(s.col,80)}:{}),ready:1,born:isDay(s.born)?s.born:today(),daily:num(s.daily,15,900,60),off:arr(s.off).filter(x=>Number.isInteger(x)&&x>=0&&x<=6).slice(0,6),lang:LANGS[s.lang]?s.lang:'Mix',...(arr(s.vl).length?{vl:VLANG.map(l=>l[0]).filter(k=>s.vl.includes(k))}:{}),target:num(s.target,1,100,90),att:num(s.att,1,99,75)}};
   return Object.keys(o.subjects).length?o:null;
 }
 let restore=null;
@@ -1140,7 +1154,7 @@ const ACT={
   newsub(){const name=cap($('hn').value.trim());if(!norm(name)){err('Type the subject name.');return}if(SUBS.some(s=>norm(s.n)===norm(name))){err('You already have this subject.');return}
     if(!ready())setBack=1;const id=saveSubject({name,units:[]});shut();if(ready())open(headr('Add its topics',esc(name))+ways(id))},
   nodate(){setBack=0;setting({nodate:1});$('main').scrollTop=0},
-  go(){setBack=0;location.hash='today';setting({ready:1,born:set().born||today(),daily:daily()});navigator.storage?.persist?.().catch(()=>{});route()},
+  go(){if(!vls().length){toast('Pick at least one language for videos.');$('vl-hi').scrollIntoView({block:'center'});return}setBack=0;location.hash='today';setting({ready:1,born:set().born||today(),daily:daily()});navigator.storage?.persist?.().catch(()=>{});route()},
   savehand(d){const s=SUB[d.id],r=read($('ht').value),u=r.subjects.flatMap(x=>x.units),named=r.subjects.filter(x=>x.name&&x.units.length);
     if(named.length>1){found={subs:named,ex:ahead(r.exams)};reviewSheet('This list has more than one subject','Untick anything you do not study.');return}if(!u.length){err('Add at least one topic.');return}
     const back=keep('subjects',d.id);if(!ready())setBack=1;saveSubject({name:s.n,units:u},d.id);shut();toast(`${s.n}: ${many(u.reduce((a,x)=>a+x.topics.length,0),'topic')} saved.`,back)},
@@ -1185,6 +1199,9 @@ const ACT={
     const s=set().skip,k=s&&s.d===today()?arr(s.ids):[],n=[...k.filter(i=>i!==d.id),d.id];setting({skip:{d:today(),ids:n.length>=8?[d.id]:n}})},
   /* topics */
   watch(d){setTimeout(()=>begin(d.id),400)},
+  another(d){setTimeout(()=>{VN[d.id+d.l]=(VN[d.id+d.l]||0)+1;if(sheet.open)topicSheet(d.id);begin(d.id)},400)},
+  vl(d){const o=arr(set().vl),n=o.includes(d.v)?o.filter(x=>x!==d.v):[...o,d.v];if(!n.length&&ready()){toast('Keep at least one language.');return}setting({vl:n});for(const[k]of VLANG)document.querySelectorAll('#vl-'+k).forEach(b=>b.setAttribute('aria-pressed',n.includes(k)))},
+  vlask:vlSheet,vldone(){if(!vls().length){err('Pick at least one language.');return}shut();toast('Saved. You can change it in Settings.')},
   timer(d){shut();if(T)tstop(true);begin(d.id);T={id:d.id,on:Date.now(),acc:0};tsave();tick()},
   tpause(){if(!T)return;if(T.on){T.acc+=Date.now()-T.on;T.on=0}else T.on=Date.now();tsave();tick()},tstop:()=>tstop(),
   finish(d){if(st(d.id)==='done'){ACT.revised(d);return}finishSheet(d.id)},
